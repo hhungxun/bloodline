@@ -159,7 +159,7 @@ test "v0.5 IPC dispatch and bloodline companion apps (launcher, files, bar)" {
 
     // Launcher fuzzy matching & .desktop parsing (ranked highest score first)
     let entries = bloodline.launcher.blood_ecosystem_entries()
-    let hits = bloodline.launcher.search(entries, "bloodshot")
+    let hits = bloodline.launcher.search(entries, "bterm")
     assert hits.len() == 1
     let parsed = bloodline.launcher.parse_desktop_entry("[Desktop Entry]\nName=Foot\nExec=foot %u\n")
     assert parsed is .Some(_)

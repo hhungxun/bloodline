@@ -26,20 +26,19 @@
 * **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols (`xdg-shell`, `wlr-layer-shell-v1` with exclusive zones for Waybar/Fuzzel/Mako/Swaybg, `cursor-shape-v1`, `xdg-decoration`, `xdg-output`, `xdg-activation`, `primary-selection`, `fractional-scale`, `viewporter`, `gamma-control`, `relative-pointer`, `tearing-control`, `idle-inhibit`/`notify`), live crimson Pulse border blending, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` ABI guarded by compile-time `_Static_assert` checks.
 * **Obsidian & Crimson identity:** Built around a single recognizable gesture — a 45°-cut focus tab, a 140 ms one-shot crimson **Pulse** on keyboard focus, and inspectable, replayable window decisions. See [BRAND.md](BRAND.md).
 
-## Blood Ecosystem Integration (Don't Reinvent the Wheel)
+## Minimal Blood Desktop Essentials
 
-`bloodline` integrates directly with existing tools from the [Made with Blood](https://madewithblood.com/) community and only ships Linux companions where a Wayland-native Blood tool does not yet exist:
+`bloodline` stays lean — only the core WM, IPC, terminal integration, launcher, file manager, status strip, and first-run guide:
 
-| Role | Tool | Source / Notes |
+| Role | Tool | Notes |
 | --- | --- | --- |
-| **Terminal** | **`bterm`** (preferred first in `Mod+Return` & launcher) | Community Blood native-UI terminal (`@anomalyco`); falls back to `$TERMINAL`, `foot`, `alacritty`, `kitty`, etc. |
-| **Code Editor** | **`Fleam`** | Native code editor written in Blood (`@anartz`, in `bloodline-launcher`) |
-| **Browser** | **`Blood Browser`** | Headless Blood browser (`context-dot-dev/blood-browser`, in `bloodline-launcher`) |
-| **Media & Utilities** | **`Bloodshot`**, **`Blood Transfusion`**, **`BloodWhite`** | Blood film studio, file drop, and system cleaner (in `bloodline-launcher`) |
-| **CLI Suite** | **`bgrep`**, **`bfd`**, **`bjq`**, **`bmd`**, **`bdu`**, **`bbat`**, **`bcsv`** | High-speed Blood CLI tools |
-| **Pure-Blood Wayland** | **`bwl`** / **`argos`** (`@ribelo`) | Future roadmap reference for replacing C protocol glue with pure-Blood Wayland wire codecs |
-| **Compositor & IPC** | **`bloodline`**, **`blctl`** | Core compositor + private per-display Unix-socket IPC controller |
-| **Linux Companions** | **`bloodline-launcher`**, **`bloodline-files`**, **`bloodline-bar`** | Fill the current Linux/Wayland gap (existing Blood file managers like `VeinExplorer` and `WinBlood` are Windows-only) |
+| **Compositor** | **`bloodline`** | Hybrid Wayland compositor (`wlroots-0.20` bridge + pure Blood core) |
+| **IPC & Replay** | **`blctl`** | Live control (`activewindow`, `keyword`, `dispatch`, `trace`, `config check`, `replay-demo`) |
+| **Terminal** | **`bterm`** (preferred) | Community Blood native-UI terminal (`@anomalyco`); falls back to `$TERMINAL`, `foot`, `alacritty`, `kitty`, `xterm` |
+| **File Manager** | **`bloodline-files`** | Minimal Linux Blood file manager (`list`, `find`, `preview`, `cp`, `mv`, `mkdir`, `rm`) via `std.sys.Fs` |
+| **Launcher** | **`bloodline-launcher`** | Ranked fuzzy XDG `.desktop` + WM action palette (`Mod+P`) |
+| **Status Strip** | **`bloodline-bar`** | Live workspace & trace strip over private IPC (Waybar also works natively via `wlr-layer-shell-v1`) |
+| **Onboarding** | **`bloodline-welcome`** | Interactive first-run tutorial that pops up automatically on first boot (`Mod+/`) |
 
 ## Architecture
 
