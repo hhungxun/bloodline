@@ -47,6 +47,7 @@ make DESTDIR=%{buildroot} PREFIX=/usr install
 %{_bindir}/bloodline-launcher
 %{_bindir}/bloodline-files
 %{_bindir}/bloodline-bar
+%{_bindir}/bloodline-welcome
 %{_datadir}/wayland-sessions/bloodline.desktop
 %{_datadir}/xdg-desktop-portal/bloodline-portals.conf
 %{_datadir}/bloodline/bloodline.conf

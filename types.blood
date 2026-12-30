@@ -80,6 +80,9 @@ pub enum WmCommand {
     None
     CloseWindow(u64)
     SpawnTerminal
+    SpawnLauncher
+    SpawnTutorial
+    ReloadConfig
     Quit
 }
 

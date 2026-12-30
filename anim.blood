@@ -71,6 +71,8 @@ pub struct Animator {
     pub focus_pulse_window: Option<u64>
     pub focus_pulse_start_ms: u64
     pub reduced_motion: bool
+    pub duration_ms: u64
+    pub pulse_duration_ms: u64
 }
 
 pub fn Animator.new(reduced_motion: bool) -> Animator {
@@ -79,6 +81,8 @@ pub fn Animator.new(reduced_motion: bool) -> Animator {
         focus_pulse_window: .None,
         focus_pulse_start_ms: 0,
         reduced_motion,
+        duration_ms: 160,
+        pulse_duration_ms: 140,
     }
 }
 
@@ -102,7 +106,7 @@ pub fn Animator.set_target(
             tr.from = cur
             tr.to = target
             tr.start_ms = now_ms
-            tr.duration_ms = 160
+            tr.duration_ms = a.duration_ms
             tr.curve = curve_tile()
             return
         }
@@ -133,10 +137,11 @@ pub fn Animator.focus_pulse_progress(a: Animator, window_id: u64, now_ms: u64) -
     if wid != window_id || a.reduced_motion {
         return 0.0
     }
-    if now_ms < a.focus_pulse_start_ms || now_ms >= a.focus_pulse_start_ms + 140 {
+    let pd = a.pulse_duration_ms
+    if pd == 0 || now_ms < a.focus_pulse_start_ms || now_ms >= a.focus_pulse_start_ms + pd {
         return 0.0
     }
-    let t = (now_ms - a.focus_pulse_start_ms).to_f64() / 140.0
+    let t = (now_ms - a.focus_pulse_start_ms).to_f64() / pd.to_f64()
     curve_focus().sample(t)
 }
 
@@ -145,7 +150,7 @@ pub fn Animator.has_active(a: Animator, now_ms: u64) -> bool {
     if a.reduced_motion {
         return false
     }
-    if a.focus_pulse_window is .Some(_) && now_ms < a.focus_pulse_start_ms + 140 {
+    if a.focus_pulse_window is .Some(_) && a.pulse_duration_ms > 0 && now_ms < a.focus_pulse_start_ms + a.pulse_duration_ms {
         return true
     }
     for tr in a.transitions {

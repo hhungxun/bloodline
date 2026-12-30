@@ -660,6 +660,27 @@ priv fn WmState.handle_key_action(mut s: WmState, code: i32, arg: i32) -> bloodl
             }
             s.dispatch_cmd(.SetLayout(next_layout))
         }
+        20 => {
+            let dir: bloodline.types.Direction = match arg {
+                0 => .Left
+                1 => .Right
+                2 => .Up
+                _ => .Down
+            }
+            s.dispatch_cmd(.FocusDir(dir))
+        }
+        21 => {
+            let dir: bloodline.types.Direction = match arg {
+                0 => .Left
+                1 => .Right
+                2 => .Up
+                _ => .Down
+            }
+            s.dispatch_cmd(.SwapDir(dir))
+        }
+        22 => .SpawnLauncher
+        23 => .SpawnTutorial
+        24 => .ReloadConfig
         _ => .None
     }
 }

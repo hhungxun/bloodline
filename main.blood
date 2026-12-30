@@ -48,30 +48,45 @@ priv fn read_meta_string(
     std.text.from_utf8_lossy(buf[0..n.to_u64()])
 }
 
-priv fn load_config_into(
-    mut wm: bloodline.wm.WmState,
-    mut animator: bloodline.anim.Animator,
-    run_exec_once: bool,
-) needs { bloodline.ffi.WaylandBackend, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    let cfg_path = match std.sys.Env.var("XDG_CONFIG_HOME") {
+priv fn resolve_config_path() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("XDG_CONFIG_HOME") {
         .Some(dir) => "${dir}/bloodline/bloodline.conf"
         .None => match std.sys.Env.var("HOME") {
             .Some(home) => "${home}/.config/bloodline/bloodline.conf"
             .None => "bloodline.conf"
         }
     }
+}
+
+priv fn load_config_into(
+    backend: bloodline.ffi.BackendHandle,
+    mut wm: bloodline.wm.WmState,
+    mut animator: bloodline.anim.Animator,
+    run_exec_once: bool,
+) -> Option<str> needs { bloodline.ffi.WaylandBackend, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let cfg_path = resolve_config_path()
     let text = try {
         std.sys.Fs.read_text(cfg_path)?
     } catch {
-        std.sys.IoError { .. } => { return }
+        std.sys.IoError { .. } => { return .None }
         std.Malformed { .. } => {
             std.sys.Stdio.eprintln("bloodline config error (${cfg_path}): invalid UTF-8")
-            return
+            return .None
         }
     }
     let parsed = bloodline.config.parse(text)
     if parsed.ok {
-        animator.reduced_motion = parsed.config.reduced_motion
+        animator.reduced_motion = parsed.config.reduced_motion || !parsed.config.animations_enabled
+        animator.duration_ms = parsed.config.animation_duration_ms
+        animator.pulse_duration_ms = parsed.config.pulse_duration_ms
+        bloodline.ffi.WaylandBackend.set_visuals(
+            backend,
+            parsed.config.border_width,
+            parsed.config.border_active_color,
+            parsed.config.border_inactive_color,
+            parsed.config.border_pulse_color,
+            parsed.config.focus_tab,
+        )
         bloodline.config.apply_to_state(parsed.config, mut wm)
         if run_exec_once {
             for cmd in parsed.config.exec_once {
@@ -79,10 +94,41 @@ priv fn load_config_into(
             }
         }
         std.sys.Stdio.eprintln("bloodline: loaded config from ${cfg_path}")
+        .Some(text)
     } else {
         for err in parsed.errors {
             std.sys.Stdio.eprintln("bloodline config error (${cfg_path}): ${err}")
         }
+        .Some(text)
+    }
+}
+
+priv fn maybe_launch_first_run_tutorial() needs { bloodline.ffi.WaylandBackend, std.sys.Fs, std.sys.Env } {
+    if std.sys.Env.var("WLR_BACKENDS") is .Some(b) {
+        if b == "headless" {
+            return
+        }
+    }
+    if std.sys.Env.var("BLOODLINE_NO_TUTORIAL") is .Some(_) {
+        return
+    }
+    let cfg_dir = match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(dir) => "${dir}/bloodline"
+        .None => match std.sys.Env.var("HOME") {
+            .Some(home) => "${home}/.config/bloodline"
+            .None => return
+        }
+    }
+    let sentinel = "${cfg_dir}/.onboarded"
+    let already = try {
+        let _ = std.sys.Fs.read_text(sentinel)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+        std.Malformed { .. } => true
+    }
+    if !already {
+        let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
     }
 }
 
@@ -97,7 +143,12 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
     let trace = bloodline.trace.TraceLog.new(256)
     let animator = bloodline.anim.Animator.new(false)
     let prev_focused: Option<u64> = .None
-    load_config_into(mut wm, mut animator, true)
+    let last_cfg_text = match load_config_into(backend, mut wm, mut animator, true) {
+        .Some(t) => t
+        .None => ""
+    }
+    let last_cfg_check_ms: u64 = std.perf.now_ns() / 1_000_000
+    maybe_launch_first_run_tutorial()
 
     let ev = bloodline.types.CompositorEvent { kind: 0, id: 0, a: 0, b: 0, c: 0, d: 0 }
     let ipc_buf: Vec<u8> = []
@@ -150,6 +201,18 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 .SpawnTerminal => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
                 }
+                .SpawnLauncher => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-launcher")
+                }
+                .SpawnTutorial => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
+                }
+                .ReloadConfig => {
+                    if load_config_into(backend, mut wm, mut animator, false) is .Some(t) {
+                        last_cfg_text = t
+                    }
+                    trace.record("config.reload", 0, "bloodline.conf reloaded", wm.active_workspace, wm.focused)
+                }
                 .Quit => {
                     break
                 }
@@ -167,7 +230,9 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
             let req = std.text.from_utf8_lossy(ipc_buf[0..n.to_u64()])
             let outcome = bloodline.ipc.handle_request(req, mut wm, mut trace)
             if outcome.reload_requested {
-                load_config_into(mut wm, mut animator, false)
+                if load_config_into(backend, mut wm, mut animator, false) is .Some(t) {
+                    last_cfg_text = t
+                }
             }
             let ipc_ms = std.perf.now_ns() / 1_000_000
             let animated = animator.apply_to_placements(wm.placements(), ipc_ms)
@@ -180,10 +245,42 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 .SpawnTerminal => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
                 }
+                .SpawnLauncher => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-launcher")
+                }
+                .SpawnTutorial => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
+                }
+                .ReloadConfig => {
+                    if load_config_into(backend, mut wm, mut animator, false) is .Some(t) {
+                        last_cfg_text = t
+                    }
+                    trace.record("config.reload", 0, "bloodline.conf reloaded", wm.active_workspace, wm.focused)
+                }
                 .Quit => {
                     break
                 }
                 .None => {}
+            }
+        }
+
+        // 3. Hyprland-style automatic live reload whenever bloodline.conf is saved
+        let watch_ms = std.perf.now_ns() / 1_000_000
+        if watch_ms >= last_cfg_check_ms + 250 {
+            last_cfg_check_ms = watch_ms
+            let cfg_path = resolve_config_path()
+            let cur_opt: Option<str> = try {
+                .Some(std.sys.Fs.read_text(cfg_path)?)
+            } catch {
+                std.sys.IoError { .. } => .None
+                std.Malformed { .. } => .None
+            }
+            if cur_opt is .Some(cur_text) && cur_text != last_cfg_text {
+                last_cfg_text = cur_text
+                let _ = load_config_into(backend, mut wm, mut animator, false)
+                trace.record("config.auto_reload", 0, "saved bloodline.conf", wm.active_workspace, wm.focused)
+                let animated = animator.apply_to_placements(wm.placements(), watch_ms)
+                let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
             }
         }
     }

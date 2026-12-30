@@ -7,6 +7,14 @@ pub struct BloodlineConfig {
     pub focus_follows_mouse: bool
     pub reduced_motion: bool
     pub high_contrast: bool
+    pub border_width: u32
+    pub border_active_color: u32
+    pub border_inactive_color: u32
+    pub border_pulse_color: u32
+    pub focus_tab: bool
+    pub animations_enabled: bool
+    pub animation_duration_ms: u64
+    pub pulse_duration_ms: u64
     pub rules: Vec<bloodline.types.WindowRule>
     pub exec_once: Vec<str>
 }
@@ -23,6 +31,14 @@ pub fn BloodlineConfig.defaults() -> BloodlineConfig {
         focus_follows_mouse: true,
         reduced_motion: false,
         high_contrast: false,
+        border_width: 2,
+        border_active_color: 0xFF4769FF,
+        border_inactive_color: 0x686270FF,
+        border_pulse_color: 0xFF8292FF,
+        focus_tab: true,
+        animations_enabled: true,
+        animation_duration_ms: 160,
+        pulse_duration_ms: 140,
         rules: bloodline.rules.default_rules(),
         exec_once: [],
     }
@@ -116,6 +132,64 @@ pub fn parse(text: str) -> ParseResult {
                 .Some(b) => cfg.high_contrast = b
                 .None => errors.push("line ${line_no}: expected true/false for high_contrast")
             }
+        } else if key == "border_width" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 16 {
+                        cfg.border_width = v
+                    } else {
+                        errors.push("line ${line_no}: border_width must be in 0..=16")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for border_width")
+            }
+        } else if key == "border_active_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.border_active_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for border_active_color")
+            }
+        } else if key == "border_inactive_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.border_inactive_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for border_inactive_color")
+            }
+        } else if key == "border_pulse_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.border_pulse_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for border_pulse_color")
+            }
+        } else if key == "focus_tab" {
+            match parse_bool(val) {
+                .Some(b) => cfg.focus_tab = b
+                .None => errors.push("line ${line_no}: expected true/false for focus_tab")
+            }
+        } else if key == "animations_enabled" {
+            match parse_bool(val) {
+                .Some(b) => cfg.animations_enabled = b
+                .None => errors.push("line ${line_no}: expected true/false for animations_enabled")
+            }
+        } else if key == "animation_duration_ms" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 1500 {
+                        cfg.animation_duration_ms = v.to_u64()
+                    } else {
+                        errors.push("line ${line_no}: animation_duration_ms must be <= 1500")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for animation_duration_ms")
+            }
+        } else if key == "pulse_duration_ms" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 1000 {
+                        cfg.pulse_duration_ms = v.to_u64()
+                    } else {
+                        errors.push("line ${line_no}: pulse_duration_ms must be <= 1000")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for pulse_duration_ms")
+            }
         } else if key == "exec-once" {
             if !val.is_empty() {
                 cfg.exec_once.push(val.clone())
@@ -171,6 +245,42 @@ priv fn parse_bool(s: str) -> Option<bool> {
         .Some(false)
     } else {
         .None
+    }
+}
+
+priv fn hex_nibble(b: u8) -> Option<u32> {
+    if b >= 48 && b <= 57 {
+        .Some((b - 48).to_u32())
+    } else if b >= 65 && b <= 70 {
+        .Some((b - 55).to_u32())
+    } else if b >= 97 && b <= 102 {
+        .Some((b - 87).to_u32())
+    } else {
+        .None
+    }
+}
+
+/// Parse `#RRGGBB` or `#RRGGBBAA` (or without `#`) into packed `0xRRGGBBAA`.
+priv fn parse_hex_rgba(raw: str) -> Option<u32> {
+    let s = if raw.starts_with("#") {
+        raw[1..raw.len()]
+    } else if raw.starts_with("0x") || raw.starts_with("0X") {
+        raw[2..raw.len()]
+    } else {
+        raw
+    }
+    if s.len() != 6 && s.len() != 8 {
+        return .None
+    }
+    let acc: u32 = 0
+    for i in 0..s.len() {
+        let .Some(nib) = hex_nibble(s.byte(i)) else { return .None }
+        acc = (acc << 4) | nib
+    }
+    if s.len() == 6 {
+        .Some((acc << 8) | 0xFF)
+    } else {
+        .Some(acc)
     }
 }
 

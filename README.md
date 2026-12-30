@@ -55,6 +55,17 @@
 * [docs/man/](docs/man/) — `bloodline(1)` and `blctl(1)` man pages
 * [site/](site/) — Self-contained gothic editorial website deployed to GitHub Pages
 
+## Quick Install (One Line)
+
+```bash
+curl -fsSL https://hhungxun.github.io/bloodline/install.sh | sh
+bloodline
+```
+
+* Installs Blood (if missing), builds all 6 binaries into `~/.local/bin` (no `sudo` required), and seeds `~/.config/bloodline/bloodline.conf`.
+* On your **first launch**, **`bloodline-welcome`** pops up automatically in your terminal with an interactive keybind & live `blctl trace` tutorial.
+* Saving `~/.config/bloodline/bloodline.conf` **automatically live-reloads** layouts, gaps, border width/colors, focus tab, and animation timings (just like Hyprland) without dropping windows.
+
 ## Prerequisites (Fedora)
 
 ```bash
@@ -89,6 +100,14 @@ sudo make install
 | Binding | Action |
 | --- | --- |
 | `Mod + Return` | Spawn terminal (`$TERMINAL` → `bterm` → `foot` → `alacritty` → `kitty` → `xterm`) |
+| `Mod + P` | Open `bloodline-launcher` command palette |
+| `Mod + D` | Cycle layouts (`Dwindle BSP` → `Master–Stack` → `Columns` → `Monocle`) |
+| `Mod + Arrows` / `Mod + Shift + Arrows` | Directional focus / swap |
+| `Mod + S` / `Mod + Shift + S` | Toggle special scratchpad / move window to scratchpad |
+| `Mod + G` / `Mod + N` | Toggle tabbed window group / cycle tabs |
+| `Mod + R` | Enter modal resize submap (`Esc` to exit) |
+| `Mod + Shift + C` | Manually reload `bloodline.conf` (also auto-reloads on save) |
+| `Mod + /` | Re-open `bloodline-welcome` interactive tutorial |
 | `Mod + Q` | Close focused window |
 | `Mod + J` / `Mod + K` / `Mod + Tab` | Cycle focus |
 | `Mod + Space` | Toggle floating |

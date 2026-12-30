@@ -18,6 +18,14 @@ pub extern service WaylandBackend {
         backend: BackendHandle,
         placements: [bloodline.types.Placement],
     ) -> i32 = "bloodline_backend_apply_placements"
+    fn set_visuals(
+        backend: BackendHandle,
+        border_px: u32,
+        active_rgba: u32,
+        inactive_rgba: u32,
+        tab_rgba: u32,
+        show_focus_tab: bool,
+    ) = "bloodline_backend_set_visuals"
     fn get_window_app_id(
         backend: BackendHandle,
         window_id: u64,
@@ -31,6 +39,7 @@ pub extern service WaylandBackend {
     fn close_window(backend: BackendHandle, window_id: u64) -> i32 = "bloodline_backend_close_window"
     fn spawn_cmd(cmd: [u8]) -> i32 = "bloodline_backend_spawn_cmd"
     fn spawn_terminal() -> i32 = "bloodline_backend_spawn_terminal"
+    fn spawn_in_terminal(cmd: [u8]) -> i32 = "bloodline_backend_spawn_in_terminal"
     fn destroy(backend: BackendHandle) = "bloodline_backend_destroy"
 
     fn ipc_poll_request(

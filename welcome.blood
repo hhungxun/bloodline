@@ -1,0 +1,160 @@
+namespace bloodline.welcome
+
+priv fn config_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(dir) => "${dir}/bloodline"
+        .None => match std.sys.Env.var("HOME") {
+            .Some(home) => "${home}/.config/bloodline"
+            .None => ".bloodline"
+        }
+    }
+}
+
+priv fn onboarded_path() -> str needs { std.sys.Env } {
+    "${config_dir()}/.onboarded"
+}
+
+priv fn active_mod_name() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("BLOODLINE_MOD") is .Some(m) {
+        if m == "super" { return "Super" }
+        if m == "alt" { return "Alt" }
+    }
+    let nested = std.sys.Env.var("WAYLAND_DISPLAY") is .Some(_)
+        || std.sys.Env.var("DISPLAY") is .Some(_)
+    if nested { "Alt" } else { "Super" }
+}
+
+priv fn ipc_query(req: str) -> str needs { bloodline.ffi.WaylandBackend } {
+    let resp: Vec<u8> = []
+    for _ in 0..4096 { resp.push(0) }
+    let n = bloodline.ffi.WaylandBackend.ipc_client_send(req, mut resp.view_of_mut())
+    if n <= 0 {
+        return ""
+    }
+    std.text.from_utf8_lossy(resp[0..n.to_u64()])
+}
+
+priv fn mark_onboarded() -> bool needs { std.sys.Fs, std.sys.Env } {
+    let dir = config_dir()
+    let mk_ok = try {
+        std.sys.Fs.make_dir_all(dir)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+    if !mk_ok { return false }
+    try {
+        std.sys.write_text(onboarded_path(), "onboarded=1\n")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+/// Interactive First-Run Tutorial for `bloodline` (`bloodline-welcome`).
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let non_interactive = false
+        for a in args {
+            if a == "--non-interactive" || a == "--quick" {
+                non_interactive = true
+            } else if a == "--reset" {
+                let removed = try {
+                    std.sys.Fs.remove(onboarded_path())?
+                    true
+                } catch {
+                    std.sys.IoError { .. } => false
+                }
+                if removed {
+                    std.sys.Stdio.write_out("bloodline-welcome: reset first-run state (${onboarded_path()})\n")?
+                } else {
+                    std.sys.Stdio.write_out("bloodline-welcome: first-run state already clear\n")?
+                }
+                return
+            }
+        }
+
+        let theme = bloodline.theme.obsidian_crimson()
+        let crimson = bloodline.theme.ansi_fg(theme.focus_solid)
+        let pulse = bloodline.theme.ansi_fg(theme.border_active_start)
+        let fg = bloodline.theme.ansi_fg(theme.text_primary)
+        let muted = bloodline.theme.ansi_fg(theme.text_secondary)
+        let reset = bloodline.theme.ansi_reset()
+
+        let mod_key = active_mod_name()
+        let live_status = provide { bloodline.ffi.WaylandBackend } {
+            let pong = ipc_query("ping")
+            if pong.contains("pong") { "connected (live compositor)" } else { "offline preview" }
+        }
+
+        let out = ""
+        out.push("\n")
+        out.push("${crimson}┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓${reset}\n")
+        out.push("${crimson}┃${reset}  ${pulse}bloodline${reset}  ${muted}—  Focus leaves a trace.  [First-Run Guide]${reset}  ${crimson}┃${reset}\n")
+        out.push("${crimson}┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛${reset}\n")
+        out.push("  ${muted}Session:${reset} ${fg}${live_status}${reset}   ${muted}Primary Mod:${reset} ${pulse}${mod_key}${reset}\n")
+        out.push("  ${muted}Config:${reset}  ${fg}${config_dir()}/bloodline.conf${reset}\n\n")
+
+        out.push("${crimson}01 / Windows & Layouts${reset}\n")
+        out.push("  ${pulse}${mod_key} + Return${reset}          Spawn terminal (prefers Blood-native bterm)\n")
+        out.push("  ${pulse}${mod_key} + D${reset}               Cycle layouts: Dwindle BSP → Master → Columns → Monocle\n")
+        out.push("  ${pulse}${mod_key} + Space / F${reset}       Toggle floating / fullscreen\n")
+        out.push("  ${pulse}${mod_key} + Arrows${reset}          Directional focus (${mod_key}+Shift+Arrows to swap)\n")
+        out.push("  ${pulse}${mod_key} + LMB / RMB${reset}       Drag to move / resize any window\n\n")
+
+        out.push("${crimson}02 / Workspaces, Scratchpad & Groups${reset}\n")
+        out.push("  ${pulse}${mod_key} + 1..9${reset}            Switch workspace (${mod_key}+Shift+1..9 moves window)\n")
+        out.push("  ${pulse}${mod_key} + S${reset}               Toggle special scratchpad overlay\n")
+        out.push("  ${pulse}${mod_key} + G / N${reset}           Toggle tabbed window group / cycle tabs\n")
+        out.push("  ${pulse}${mod_key} + R${reset}               Enter modal resize submap (Esc to exit)\n\n")
+
+        out.push("${crimson}03 / Focus Leaves a Trace (Inspector & IPC)${reset}\n")
+        out.push("  ${pulse}blctl trace${reset}           Inspect why any window was placed or floated\n")
+        out.push("  ${pulse}blctl dispatch ...${reset}    Script layouts, workspaces, and rules over private IPC\n")
+        out.push("  ${pulse}${mod_key} + Shift + C${reset}       Live-reload bloodline.conf without dropping windows\n\n")
+
+        out.push("${crimson}04 / Blood-Native Ecosystem${reset}\n")
+        out.push("  ${pulse}${mod_key} + P${reset}               Open bloodline-launcher (bterm, Fleam, Blood Browser, apps)\n")
+        out.push("  ${pulse}bloodline-files${reset}       Pure Blood terminal file manager\n")
+        out.push("  ${pulse}bloodline-bar${reset}         Live Obsidian & Crimson workspace & trace strip\n")
+        out.push("  ${pulse}${mod_key} + /${reset}               Re-open this guide anytime   ${muted}(${mod_key} + Esc to quit WM)${reset}\n\n")
+
+        std.sys.Stdio.write_out(out)?
+
+        if non_interactive {
+            return
+        }
+
+        std.sys.Stdio.write_out("${muted}Press [t] + Enter to run a live `blctl trace`, or press Enter to complete onboarding:${reset} ")?
+        let reader = std.io.StdinLineReader.new(.{})
+        let line_opt: Option<str> = try { reader.next_line()? } catch {
+            std.sys.IoError { .. } => .None
+            std.Malformed { .. } => .None
+            std.io.TooLong { .. } => .None
+        }
+        let line = match line_opt {
+            .Some(s) => s
+            .None => ""
+        }
+        if line.trim() == "t" {
+            let tr = provide { bloodline.ffi.WaylandBackend } {
+                ipc_query("trace")
+            }
+            if tr.is_empty() {
+                std.sys.Stdio.write_out("${muted}(No running bloodline socket found — try `blctl replay-demo` offline.)${reset}\n")?
+            } else {
+                std.sys.Stdio.write_out("\n${crimson}Live Decision Trace:${reset}\n${tr}\n")?
+            }
+            std.sys.Stdio.write_out("${muted}Press Enter to finish:${reset} ")?
+            let _ = try { reader.next_line()? } catch {
+                std.sys.IoError { .. } => .None
+                std.Malformed { .. } => .None
+                std.io.TooLong { .. } => .None
+            }
+        }
+
+        let _ = mark_onboarded()
+        std.sys.Stdio.write_out("${pulse}✓ Onboarding complete.${reset} ${muted}Welcome to bloodline.${reset}\n")?
+    }
+}

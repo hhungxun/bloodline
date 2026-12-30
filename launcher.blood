@@ -16,6 +16,7 @@ pub fn blood_ecosystem_entries() -> Vec<AppEntry> {
         AppEntry { name: "Fleam (Blood code editor)", exec: "fleam", category: "blood-ecosystem", is_ipc: false },
         AppEntry { name: "bloodline-files (Linux Blood file manager)", exec: "bloodline-files", category: "bloodline", is_ipc: false },
         AppEntry { name: "bloodline-bar (workspace & trace HUD)", exec: "bloodline-bar", category: "bloodline", is_ipc: false },
+        AppEntry { name: "bloodline-welcome (First-Run Tutorial)", exec: "bloodline-welcome", category: "bloodline", is_ipc: false },
         AppEntry { name: "Bloodshot (Blood film studio)", exec: "bloodshot", category: "blood-ecosystem", is_ipc: false },
         AppEntry { name: "Blood Transfusion (local file drop)", exec: "blood-transfusion", category: "blood-ecosystem", is_ipc: false },
         AppEntry { name: "Blood Browser (headless Blood browser)", exec: "blood-browser", category: "blood-ecosystem", is_ipc: false },

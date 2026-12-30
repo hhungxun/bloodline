@@ -191,6 +191,13 @@ struct bloodline_backend {
     uint32_t mod_mask;
     bool should_quit;
 
+    // Live-configurable border & focus-tab visuals
+    int32_t border_px;
+    float color_active[4];
+    float color_inactive[4];
+    float color_tab[4];
+    bool show_focus_tab;
+
     bloodline_event_t ev_queue[BLOODLINE_EVENT_QUEUE_CAP];
     size_t ev_head;
     size_t ev_tail;
@@ -694,6 +701,20 @@ static bool handle_keybinding(struct bloodline_backend *b, uint32_t mods, xkb_ke
         code = 18;
     } else if (sym == XKB_KEY_d || sym == XKB_KEY_D) {
         code = 19;
+    } else if (sym == XKB_KEY_Left) {
+        code = shift ? 21 : 20; arg = 0;
+    } else if (sym == XKB_KEY_Right) {
+        code = shift ? 21 : 20; arg = 1;
+    } else if (sym == XKB_KEY_Up) {
+        code = shift ? 21 : 20; arg = 2;
+    } else if (sym == XKB_KEY_Down) {
+        code = shift ? 21 : 20; arg = 3;
+    } else if (sym == XKB_KEY_p || sym == XKB_KEY_P) {
+        code = 22;
+    } else if (sym == XKB_KEY_slash || sym == XKB_KEY_question) {
+        code = 23;
+    } else if (shift && (sym == XKB_KEY_C || sym == XKB_KEY_c)) {
+        code = 24;
     } else if (sym == XKB_KEY_Escape || (shift && (sym == XKB_KEY_E || sym == XKB_KEY_e))) {
         code = 13;
     } else if (sym >= XKB_KEY_1 && sym <= XKB_KEY_9) {
@@ -950,6 +971,11 @@ bloodline_backend_t *bloodline_backend_create(void) {
     b->ipc_fd = -1;
     b->next_output_id = 1;
     b->next_window_id = 1;
+    b->border_px = BLOODLINE_BORDER_PX;
+    memcpy(b->color_active, COLOR_BORDER_ACTIVE, sizeof(b->color_active));
+    memcpy(b->color_inactive, COLOR_BORDER_INACTIVE, sizeof(b->color_inactive));
+    memcpy(b->color_tab, COLOR_FOCUS_TAB, sizeof(b->color_tab));
+    b->show_focus_tab = true;
 
     const char *mod_env = getenv("BLOODLINE_MOD");
     if (mod_env && strcmp(mod_env, "alt") == 0) {
@@ -1093,22 +1119,53 @@ int32_t bloodline_backend_poll_event(bloodline_backend_t *backend, bloodline_eve
     return 0;
 }
 
+static void rgba_u32_to_float(uint32_t rgba, float out[4]) {
+    out[0] = (float)((rgba >> 24) & 0xFF) / 255.0f;
+    out[1] = (float)((rgba >> 16) & 0xFF) / 255.0f;
+    out[2] = (float)((rgba >> 8) & 0xFF) / 255.0f;
+    out[3] = (float)(rgba & 0xFF) / 255.0f;
+}
+
+void bloodline_backend_set_visuals(
+    bloodline_backend_t *backend,
+    uint32_t border_px,
+    uint32_t active_rgba,
+    uint32_t inactive_rgba,
+    uint32_t tab_rgba,
+    bool show_focus_tab
+) {
+    if (!backend) {
+        return;
+    }
+    backend->border_px = border_px > 16 ? 16 : (int32_t)border_px;
+    rgba_u32_to_float(active_rgba, backend->color_active);
+    rgba_u32_to_float(inactive_rgba, backend->color_inactive);
+    rgba_u32_to_float(tab_rgba, backend->color_tab);
+    backend->show_focus_tab = show_focus_tab;
+}
+
 static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int32_t h, bool focused, bool fullscreen) {
     if (!win->border_top || !win->border_bottom || !win->border_left || !win->border_right || !win->focus_tab) {
         return;
     }
-    if (fullscreen) {
+    struct bloodline_backend *b = win->backend;
+    int32_t bw = b ? b->border_px : BLOODLINE_BORDER_PX;
+    if (fullscreen || bw <= 0) {
         wlr_scene_node_set_enabled(&win->border_top->node, false);
         wlr_scene_node_set_enabled(&win->border_bottom->node, false);
         wlr_scene_node_set_enabled(&win->border_left->node, false);
         wlr_scene_node_set_enabled(&win->border_right->node, false);
-        wlr_scene_node_set_enabled(&win->focus_tab->node, false);
+        wlr_scene_node_set_enabled(&win->focus_tab->node, !fullscreen && focused && b && b->show_focus_tab);
+        if (!fullscreen && focused && b && b->show_focus_tab) {
+            wlr_scene_rect_set_color(win->focus_tab, b->color_tab);
+            wlr_scene_node_set_position(&win->focus_tab->node, 8, -2);
+            wlr_scene_node_raise_to_top(&win->focus_tab->node);
+        }
         wlr_scene_node_set_position(&win->surface_tree->node, 0, 0);
         return;
     }
 
-    int32_t bw = BLOODLINE_BORDER_PX;
-    const float *col = focused ? COLOR_BORDER_ACTIVE : COLOR_BORDER_INACTIVE;
+    const float *col = focused ? b->color_active : b->color_inactive;
 
     wlr_scene_node_set_enabled(&win->border_top->node, true);
     wlr_scene_node_set_enabled(&win->border_bottom->node, true);
@@ -1119,6 +1176,7 @@ static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int
     wlr_scene_rect_set_color(win->border_bottom, col);
     wlr_scene_rect_set_color(win->border_left, col);
     wlr_scene_rect_set_color(win->border_right, col);
+    wlr_scene_rect_set_color(win->focus_tab, b->color_tab);
 
     wlr_scene_node_set_position(&win->border_top->node, 0, 0);
     wlr_scene_rect_set_size(win->border_top, w, bw);
@@ -1132,7 +1190,7 @@ static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int
     wlr_scene_node_set_position(&win->border_right->node, w > bw ? w - bw : 0, bw);
     wlr_scene_rect_set_size(win->border_right, bw, h > 2 * bw ? h - 2 * bw : 1);
 
-    wlr_scene_node_set_enabled(&win->focus_tab->node, focused);
+    wlr_scene_node_set_enabled(&win->focus_tab->node, focused && b->show_focus_tab);
     wlr_scene_node_set_position(&win->focus_tab->node, 8, -2);
     wlr_scene_node_raise_to_top(&win->focus_tab->node);
 
@@ -1345,6 +1403,30 @@ int32_t bloodline_backend_spawn_terminal(void) {
         const char *terms[] = { "bterm", "foot", "alacritty", "kitty", "ptyxis", "gnome-terminal", "weston-terminal", "xterm", NULL };
         for (int i = 0; terms[i]; i++) {
             execlp(terms[i], terms[i], (char *)NULL);
+        }
+        _exit(127);
+    }
+    return pid > 0 ? 0 : -1;
+}
+
+int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t cmd_len) {
+    if (!cmd || cmd_len == 0 || cmd_len >= 512) {
+        return -1;
+    }
+    char prog[512];
+    memcpy(prog, cmd, cmd_len);
+    prog[cmd_len] = '\0';
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        const char *env_term = getenv("TERMINAL");
+        if (env_term && env_term[0] != '\0') {
+            execlp(env_term, env_term, "-e", prog, (char *)NULL);
+        }
+        const char *terms[] = { "bterm", "foot", "alacritty", "kitty", "xterm", NULL };
+        for (int i = 0; terms[i]; i++) {
+            execlp(terms[i], terms[i], "-e", prog, (char *)NULL);
         }
         _exit(127);
     }

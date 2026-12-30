@@ -41,6 +41,14 @@ int32_t bloodline_backend_apply_placements(
     const bloodline_placement_t *placements,
     size_t count
 );
+void bloodline_backend_set_visuals(
+    bloodline_backend_t *backend,
+    uint32_t border_px,
+    uint32_t active_rgba,
+    uint32_t inactive_rgba,
+    uint32_t tab_rgba,
+    bool show_focus_tab
+);
 int32_t bloodline_backend_get_window_app_id(
     bloodline_backend_t *backend,
     uint64_t window_id,
@@ -56,6 +64,7 @@ int32_t bloodline_backend_get_window_title(
 int32_t bloodline_backend_close_window(bloodline_backend_t *backend, uint64_t window_id);
 int32_t bloodline_backend_spawn_cmd(const uint8_t *cmd, size_t len);
 int32_t bloodline_backend_spawn_terminal(void);
+int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t len);
 void bloodline_backend_destroy(bloodline_backend_t *backend);
 
 // Unix domain socket IPC (server side inside compositor + client side for blctl/bar)

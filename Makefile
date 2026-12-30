@@ -25,6 +25,7 @@ build:
 	$(BLOOD) build bloodline.launcher.main -o bloodline-launcher
 	$(BLOOD) build bloodline.files.main -o bloodline-files
 	$(BLOOD) build bloodline.bar.main -o bloodline-bar
+	$(BLOOD) build bloodline.welcome.main -o bloodline-welcome
 
 smoke: build
 	@set -e; \
@@ -55,6 +56,7 @@ install: build
 	install -Dm755 bloodline-launcher $(DESTDIR)$(BINDIR)/bloodline-launcher
 	install -Dm755 bloodline-files $(DESTDIR)$(BINDIR)/bloodline-files
 	install -Dm755 bloodline-bar $(DESTDIR)$(BINDIR)/bloodline-bar
+	install -Dm755 bloodline-welcome $(DESTDIR)$(BINDIR)/bloodline-welcome
 	install -Dm644 packaging/bloodline.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/bloodline.desktop
 	install -Dm644 packaging/bloodline-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/bloodline-portals.conf
 	install -Dm644 bloodline.conf $(DESTDIR)$(DATADIR)/bloodline/bloodline.conf
@@ -70,6 +72,7 @@ uninstall:
 	      $(DESTDIR)$(BINDIR)/bloodline-launcher \
 	      $(DESTDIR)$(BINDIR)/bloodline-files \
 	      $(DESTDIR)$(BINDIR)/bloodline-bar \
+	      $(DESTDIR)$(BINDIR)/bloodline-welcome \
 	      $(DESTDIR)$(DATADIR)/wayland-sessions/bloodline.desktop \
 	      $(DESTDIR)$(DATADIR)/xdg-desktop-portal/bloodline-portals.conf \
 	      $(DESTDIR)$(DATADIR)/bloodline/bloodline.conf \
@@ -79,4 +82,4 @@ uninstall:
 	      $(DESTDIR)$(MANDIR)/man1/blctl.1
 
 clean:
-	rm -f bloodline blctl bloodline-launcher bloodline-files bloodline-bar
+	rm -f bloodline blctl bloodline-launcher bloodline-files bloodline-bar bloodline-welcome
