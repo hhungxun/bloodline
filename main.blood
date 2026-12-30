@@ -1,0 +1,78 @@
+namespace bloodwm
+
+pub fn format_summary(s: bloodwm.wm.WmState) -> str {
+    let ps = s.placements()
+    let out = "bloodwm (Wayland hybrid compositor) — workspace ${s.active_workspace}, ${ps.len()} window(s)\n"
+    for p in ps {
+        let layer_name = match p.layer {
+            0 => "tiled"
+            1 => "floating"
+            _ => "fullscreen"
+        }
+        let focus_mark = if p.focused { "*" } else { " " }
+        out.push("  $focus_mark win#${p.window_id} [$layer_name] ${p.rect.x},${p.rect.y} ${p.rect.width}x${p.rect.height}\n")
+    }
+    out
+}
+
+priv fn run_demo() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let wm = bloodwm.wm.WmState.new(area)
+    let _ = wm.add_window("alacritty", "Alacritty", .Tiled)
+    let _ = wm.add_window("helix", "hx", .Tiled)
+    let temp = wm.add_window("splash", "splash", .Floating)
+    let _ = wm.remove_window(temp)
+    let _ = wm.add_window("pavucontrol", "pavucontrol", .Floating)
+    let _ = wm.dispatch(.GrowMaster)
+
+    std.sys.Stdio.write_out(format_summary(wm))?
+}
+
+priv fn run_compositor() needs { bloodwm.ffi.WaylandBackend, std.sys.Stdio } {
+    let .Some(backend) = bloodwm.ffi.WaylandBackend.create() else {
+        std.sys.Stdio.eprintln("bloodwm: failed to initialize Wayland/wlroots backend")
+        return
+    }
+    defer bloodwm.ffi.WaylandBackend.destroy(backend)
+
+    // Start with a fallback monitor; real outputs arrive via EV_OUTPUT_ADDED.
+    let wm = bloodwm.wm.WmState.new(bloodwm.types.Rect.new(0, 0, 1280, 720))
+    let ev = bloodwm.types.CompositorEvent { kind: 0, id: 0, a: 0, b: 0, c: 0, d: 0 }
+
+    loop {
+        let rc = bloodwm.ffi.WaylandBackend.poll_event(backend, mut ev, 16)
+        if rc < 0 {
+            break
+        }
+        if rc > 0 {
+            let cmd = wm.handle_event(ev)
+            let ps = wm.placements()
+            let _ = bloodwm.ffi.WaylandBackend.apply_placements(backend, ps.view_of())
+            match cmd {
+                .CloseWindow(id) => {
+                    let _ = bloodwm.ffi.WaylandBackend.close_window(backend, id)
+                }
+                .SpawnTerminal => {
+                    let _ = bloodwm.ffi.WaylandBackend.spawn_terminal()
+                }
+                .Quit => {
+                    break
+                }
+                .None => {}
+            }
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "--demo" {
+            run_demo()?
+        } else {
+            provide { bloodwm.ffi.WaylandBackend } {
+                run_compositor()
+            }
+        }
+    }
+}

@@ -1,0 +1,24 @@
+namespace bloodwm.ffi
+
+/// Opaque handle to the C Wayland/wlroots compositor instance (`bloodwm_backend_t*`).
+@repr(transparent) @derive(Copy)
+pub struct BackendHandle {
+    priv raw: u64
+}
+
+/// Effect-tracked C FFI boundary to `c/bridge.c` (wlroots-0.20 + wayland-server).
+pub extern service WaylandBackend {
+    fn create() -> Option<BackendHandle> = "bloodwm_backend_create"
+    fn poll_event(
+        backend: BackendHandle,
+        mut out_event: bloodwm.types.CompositorEvent,
+        timeout_ms: i32,
+    ) -> i32 = "bloodwm_backend_poll_event"
+    fn apply_placements(
+        backend: BackendHandle,
+        placements: [bloodwm.types.Placement],
+    ) -> i32 = "bloodwm_backend_apply_placements"
+    fn close_window(backend: BackendHandle, window_id: u64) -> i32 = "bloodwm_backend_close_window"
+    fn spawn_terminal() -> i32 = "bloodwm_backend_spawn_terminal"
+    fn destroy(backend: BackendHandle) = "bloodwm_backend_destroy"
+}

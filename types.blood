@@ -1,0 +1,211 @@
+namespace bloodwm.types
+
+/// Screen-space rectangle in logical pixels.
+/// `@repr(C)` keeps the layout identical to `bloodwm_rect_t` in `c/bridge.h`.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: i32
+    pub y: i32
+    pub width: u32
+    pub height: u32
+}
+
+pub fn Rect.new(x: i32, y: i32, width: u32, height: u32) -> Rect {
+    Rect { x, y, width, height }
+}
+
+pub fn Rect.is_empty(r: Rect) -> bool {
+    r.width == 0 || r.height == 0
+}
+
+pub fn Rect.contains(r: Rect, x: i32, y: i32) -> bool {
+    x >= r.x && y >= r.y && x < r.x + r.width.to_i32() && y < r.y + r.height.to_i32()
+}
+
+pub fn Rect.center_x(r: Rect) -> i32 {
+    r.x + (r.width / 2).to_i32()
+}
+
+pub fn Rect.center_y(r: Rect) -> i32 {
+    r.y + (r.height / 2).to_i32()
+}
+
+/// Cardinal direction for focus, swap, move, and group merging.
+@derive(Copy, Eq, Show)
+pub enum Direction {
+    Left
+    Right
+    Up
+    Down
+}
+
+/// Physical or virtual display output managed by the compositor.
+@derive(Eq, Show)
+pub struct Monitor {
+    pub id: u64
+    pub name: str
+    pub area: Rect
+    pub active_workspace: u8
+    pub special_visible: bool
+}
+
+/// Mouse button transition.
+@derive(Copy, Eq, Show)
+pub enum ButtonState {
+    Pressed
+    Released
+}
+
+/// Active interactive mouse drag state (Super+LMB move / Super+RMB resize).
+@derive(Copy, Eq, Show)
+pub enum DragState {
+    Idle
+    Moving {
+        window_id: u64
+        start_x: i32
+        start_y: i32
+        orig_rect: Rect
+    }
+    Resizing {
+        window_id: u64
+        start_x: i32
+        start_y: i32
+        orig_rect: Rect
+    }
+}
+
+/// Side-effect command returned by `WmState` for the Wayland backend to execute.
+@derive(Copy, Eq, Show)
+pub enum WmCommand {
+    None
+    CloseWindow(u64)
+    SpawnTerminal
+    Quit
+}
+
+/// Flat `@repr(C)` event emitted by `c/bridge.c` into Blood.
+/// Mirrors `bloodwm_event_t` in `c/bridge.h`.
+///
+/// `kind`:
+/// - 0 = None
+/// - 1 = OutputAdded    (id = output_id, a = x, b = y, c = width, d = height)
+/// - 2 = OutputRemoved  (id = output_id)
+/// - 3 = WindowMapped   (id = window_id, a = floating_hint)
+/// - 4 = WindowUnmapped (id = window_id)
+/// - 5 = KeyAction      (a = action_code, b = arg)
+/// - 6 = PointerMotion  (a = x, b = y)
+/// - 7 = PointerButton  (a = button [1=LMB, 2=RMB], b = pressed [0|1], c = mod_super [0|1])
+/// - 8 = QuitRequested
+@repr(C) @derive(Copy, Eq, Show)
+pub struct CompositorEvent {
+    pub kind: u32
+    pub id: u64
+    pub a: i32
+    pub b: i32
+    pub c: i32
+    pub d: i32
+}
+
+@derive(Copy, Eq, Show)
+pub enum WindowMode {
+    Tiled
+    Floating
+    Fullscreen
+}
+
+@derive(Copy, Eq, Show)
+pub enum LayoutKind {
+    MasterStack
+    Dwindle
+    Columns
+    Monocle
+}
+
+@derive(Copy, Eq, Show)
+pub enum ZLayer {
+    Tiled
+    Floating
+    Fullscreen
+}
+
+/// Managed client window state.
+/// `workspace == 0` denotes the special scratchpad workspace.
+/// `group_id == 0` denotes an ungrouped window; `group_id > 0` groups tabbed windows together.
+@derive(Eq, Show)
+pub struct Window {
+    pub id: u64
+    pub title: str
+    pub app_id: str
+    pub workspace: u8
+    pub mode: WindowMode
+    pub floating_rect: Rect
+    pub tiled_rect: Rect
+    pub urgent: bool
+    pub pinned: bool
+    pub group_id: u64
+    pub group_active: bool
+}
+
+/// Declarative Hyprland-style window rule evaluated when a window maps.
+@derive(Eq, Show)
+pub struct WindowRule {
+    pub match_app_id: Option<str>
+    pub match_title: Option<str>
+    pub force_mode: Option<WindowMode>
+    pub workspace: Option<u8>
+    pub float_width: u32 = 0
+    pub float_height: u32 = 0
+    pub center: bool = false
+    pub pin: bool = false
+}
+
+/// Desired placement emitted by the WM core for the Wayland compositor backend.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Placement {
+    pub window_id: u64
+    pub rect: Rect
+    pub layer: u8
+    pub focused: bool
+}
+
+/// Layout parameters for a workspace.
+@derive(Copy, Eq, Show)
+pub struct LayoutConfig {
+    pub kind: LayoutKind
+    /// Master area width percentage in 10..=90 (default 55).
+    /// Also used as the primary split percentage in Dwindle layout.
+    pub master_percent: u32 = 55
+    pub master_count: u32 = 1
+    pub outer_gap: u32 = 8
+    pub inner_gap: u32 = 8
+}
+
+/// Logical user/compositor actions dispatched to `WmState`.
+@derive(Copy, Eq, Show)
+pub enum Action {
+    FocusNext
+    FocusPrev
+    FocusDir(Direction)
+    SwapDir(Direction)
+    ResizeActive(i32, i32)
+    ToggleFloating
+    ToggleFullscreen
+    TogglePin
+    PromoteMaster
+    GrowMaster
+    ShrinkMaster
+    SetLayout(LayoutKind)
+    SwitchWorkspace(u8)
+    MoveFocusedToWorkspace(u8)
+    ToggleSpecialWorkspace
+    MoveFocusedToSpecial
+    ToggleGroup
+    ChangeGroupActive(bool)
+    MoveIntoGroup(Direction)
+    EnterResizeSubmap
+    ResetSubmap
+    FocusMonitorNext
+    CloseFocused
+    SpawnTerminal
+    Quit
+}

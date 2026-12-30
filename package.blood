@@ -1,0 +1,25 @@
+Package {
+    name: "bloodwm"
+    version: "0.1.0"
+    entry: "bloodwm.main"
+    ffi: Ffi {
+        symbols: ["bloodwm_*"]
+        linux: Link {
+            c_sources: ["c/bridge.c"]
+            include_dirs: ["c"]
+            c_flags: [
+                "-DWLR_USE_UNSTABLE",
+                "-I/usr/include/wlroots-0.20",
+                "-I/usr/include/libdrm",
+                "-I/usr/include/pixman-1",
+            ]
+            libs: [
+                "wlroots-0.20",
+                "wayland-server",
+                "xkbcommon",
+                "pixman-1",
+                "m",
+            ]
+        }
+    }
+}

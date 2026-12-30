@@ -1,0 +1,98 @@
+namespace bloodwm.rules
+
+/// Default Hyprland-like window rules for common Linux desktop dialogs.
+pub fn default_rules() -> Vec<bloodwm.types.WindowRule> {
+    [
+        bloodwm.types.WindowRule {
+            match_app_id: .Some("pavucontrol"),
+            match_title: .None,
+            force_mode: .Some(.Floating),
+            workspace: .None,
+            float_width: 900,
+            float_height: 600,
+            center: true,
+            pin: false,
+        },
+        bloodwm.types.WindowRule {
+            match_app_id: .Some("nm-connection-editor"),
+            match_title: .None,
+            force_mode: .Some(.Floating),
+            workspace: .None,
+            float_width: 800,
+            float_height: 550,
+            center: true,
+            pin: false,
+        },
+        bloodwm.types.WindowRule {
+            match_app_id: .None,
+            match_title: .Some("Picture-in-Picture"),
+            force_mode: .Some(.Floating),
+            workspace: .None,
+            float_width: 480,
+            float_height: 270,
+            center: false,
+            pin: true,
+        },
+    ]
+}
+
+/// Returns true if `rule` matches the window's `app_id` and `title` (case-sensitive substring match).
+pub fn matches(rule: bloodwm.types.WindowRule, app_id: str, title: str) -> bool {
+    if rule.match_app_id is .Some(pat) {
+        if !app_id.contains(pat) {
+            return false
+        }
+    }
+    if rule.match_title is .Some(pat) {
+        if !title.contains(pat) {
+            return false
+        }
+    }
+    true
+}
+
+/// Apply all matching rules in order to a newly mapped window.
+pub fn apply_all(
+    rules: Vec<bloodwm.types.WindowRule>,
+    mut win: bloodwm.types.Window,
+    monitor_area: bloodwm.types.Rect,
+) {
+    for r in rules {
+        if matches(r, win.app_id, win.title) {
+            if r.force_mode is .Some(m) {
+                win.mode = m
+            }
+            if r.workspace is .Some(ws) {
+                win.workspace = ws
+            }
+            if r.float_width > 0 || r.float_height > 0 {
+                let w = if r.float_width > 0 { r.float_width } else { win.floating_rect.width }
+                let h = if r.float_height > 0 { r.float_height } else { win.floating_rect.height }
+                win.floating_rect = bloodwm.types.Rect.new(
+                    win.floating_rect.x,
+                    win.floating_rect.y,
+                    w,
+                    h,
+                )
+            }
+            if r.center {
+                let w = win.floating_rect.width
+                let h = win.floating_rect.height
+                let cx = if monitor_area.width > w {
+                    monitor_area.x + ((monitor_area.width - w) / 2).to_i32()
+                } else {
+                    monitor_area.x
+                }
+                let cy = if monitor_area.height > h {
+                    monitor_area.y + ((monitor_area.height - h) / 2).to_i32()
+                } else {
+                    monitor_area.y
+                }
+                win.floating_rect = bloodwm.types.Rect.new(cx, cy, w, h)
+            }
+            if r.pin {
+                win.pinned = true
+            }
+        }
+    }
+}

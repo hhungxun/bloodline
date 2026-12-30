@@ -1,0 +1,189 @@
+namespace bloodwm.layout
+
+/// Compute tiled geometry for `count` windows inside `area` according to `cfg`.
+pub fn compute(area: bloodwm.types.Rect, count: u64, cfg: bloodwm.types.LayoutConfig) -> Vec<bloodwm.types.Rect> {
+    let out: Vec<bloodwm.types.Rect> = []
+    if count == 0 || area.is_empty() {
+        return out
+    }
+
+    let inner = inset_rect(area, cfg.outer_gap)
+    if inner.is_empty() {
+        return out
+    }
+
+    match cfg.kind {
+        .Monocle => {
+            for _ in 0..count {
+                out.push(inner)
+            }
+            out
+        }
+        .Columns => layout_columns(inner, count, cfg.inner_gap)
+        .MasterStack => layout_master_stack(inner, count, cfg)
+        .Dwindle => layout_dwindle(inner, count, cfg)
+    }
+}
+
+priv fn inset_rect(area: bloodwm.types.Rect, gap: u32) -> bloodwm.types.Rect {
+    let twice = gap * 2
+    if area.width <= twice || area.height <= twice {
+        return bloodwm.types.Rect.new(area.x, area.y, 0, 0)
+    }
+    bloodwm.types.Rect.new(
+        area.x + gap.to_i32(),
+        area.y + gap.to_i32(),
+        area.width - twice,
+        area.height - twice,
+    )
+}
+
+/// Hyprland-style Dwindle (BSP) layout:
+/// Each window takes the first half of the remaining region along its longer axis,
+/// spiraling into progressively smaller splits.
+priv fn layout_dwindle(
+    area: bloodwm.types.Rect,
+    count: u64,
+    cfg: bloodwm.types.LayoutConfig,
+) -> Vec<bloodwm.types.Rect> {
+    let out: Vec<bloodwm.types.Rect> = []
+    if count == 1 {
+        out.push(area)
+        return out
+    }
+
+    let pct = std.num.clamp(cfg.master_percent, 10, 90)
+    let gap = cfg.inner_gap
+    let rem = area
+
+    for i in 0..count {
+        let is_last = i + 1 == count
+        if is_last {
+            out.push(rem)
+        } else if rem.width >= rem.height {
+            // Split vertically (left / right)
+            if rem.width <= gap + 2 {
+                out.push(rem)
+            } else {
+                let usable = rem.width - gap
+                let left_w = (usable * pct) / 100
+                let right_w = usable - left_w
+                out.push(bloodwm.types.Rect.new(rem.x, rem.y, left_w, rem.height))
+                rem = bloodwm.types.Rect.new(
+                    rem.x + (left_w + gap).to_i32(),
+                    rem.y,
+                    right_w,
+                    rem.height,
+                )
+            }
+        } else {
+            // Split horizontally (top / bottom)
+            if rem.height <= gap + 2 {
+                out.push(rem)
+            } else {
+                let usable = rem.height - gap
+                let top_h = (usable * pct) / 100
+                let bot_h = usable - top_h
+                out.push(bloodwm.types.Rect.new(rem.x, rem.y, rem.width, top_h))
+                rem = bloodwm.types.Rect.new(
+                    rem.x,
+                    rem.y + (top_h + gap).to_i32(),
+                    rem.width,
+                    bot_h,
+                )
+            }
+        }
+    }
+    out
+}
+
+priv fn layout_columns(area: bloodwm.types.Rect, count: u64, gap: u32) -> Vec<bloodwm.types.Rect> {
+    let out: Vec<bloodwm.types.Rect> = []
+    let n = count.to_u32()
+    let total_gap = if n > 1 { gap * (n - 1) } else { 0 }
+    if area.width <= total_gap {
+        for _ in 0..count {
+            out.push(bloodwm.types.Rect.new(area.x, area.y, 1, area.height))
+        }
+        return out
+    }
+
+    let usable_w = area.width - total_gap
+    let base_w = usable_w / n
+    let rem = usable_w % n
+    let cur_x = area.x
+
+    for i in 0..count {
+        let extra: u32 = if i.to_u32() < rem { 1 } else { 0 }
+        let w = base_w + extra
+        out.push(bloodwm.types.Rect.new(cur_x, area.y, w, area.height))
+        cur_x += (w + gap).to_i32()
+    }
+    out
+}
+
+priv fn layout_stack_vertical(area: bloodwm.types.Rect, count: u64, gap: u32) -> Vec<bloodwm.types.Rect> {
+    let out: Vec<bloodwm.types.Rect> = []
+    let n = count.to_u32()
+    let total_gap = if n > 1 { gap * (n - 1) } else { 0 }
+    if area.height <= total_gap {
+        for _ in 0..count {
+            out.push(bloodwm.types.Rect.new(area.x, area.y, area.width, 1))
+        }
+        return out
+    }
+
+    let usable_h = area.height - total_gap
+    let base_h = usable_h / n
+    let rem = usable_h % n
+    let cur_y = area.y
+
+    for i in 0..count {
+        let extra: u32 = if i.to_u32() < rem { 1 } else { 0 }
+        let h = base_h + extra
+        out.push(bloodwm.types.Rect.new(area.x, cur_y, area.width, h))
+        cur_y += (h + gap).to_i32()
+    }
+    out
+}
+
+priv fn layout_master_stack(
+    area: bloodwm.types.Rect,
+    count: u64,
+    cfg: bloodwm.types.LayoutConfig,
+) -> Vec<bloodwm.types.Rect> {
+    let masters_cfg: u64 = if cfg.master_count == 0 { 1 } else { cfg.master_count.to_u64() }
+    if count <= masters_cfg {
+        return layout_stack_vertical(area, count, cfg.inner_gap)
+    }
+
+    let pct = std.num.clamp(cfg.master_percent, 10, 90)
+    let gap = cfg.inner_gap
+    if area.width <= gap + 2 {
+        return layout_stack_vertical(area, count, gap)
+    }
+
+    let usable_w = area.width - gap
+    let master_w = (usable_w * pct) / 100
+    let stack_w = usable_w - master_w
+
+    let master_area = bloodwm.types.Rect.new(area.x, area.y, master_w, area.height)
+    let stack_area = bloodwm.types.Rect.new(
+        area.x + (master_w + gap).to_i32(),
+        area.y,
+        stack_w,
+        area.height,
+    )
+
+    let master_rects = layout_stack_vertical(master_area, masters_cfg, gap)
+    let stack_rects = layout_stack_vertical(stack_area, count - masters_cfg, gap)
+
+    let out: Vec<bloodwm.types.Rect> = []
+    for r in master_rects {
+        out.push(r)
+    }
+    for r in stack_rects {
+        out.push(r)
+    }
+    out
+}
