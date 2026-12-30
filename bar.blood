@@ -71,7 +71,7 @@ pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() > 0 && args[0] == "--offline" {
-            std.sys.Stdio.write_out(render_status_strip(1, "", 3, "Focus leaves a trace."))?
+            std.sys.Stdio.write_out(render_status_strip(1, "", 3, "bloodline"))?
             return
         }
 
@@ -84,7 +84,7 @@ pub fn main() fails { std.sys.IoError } {
                 let ws = extract_json_u64(raw, "active_workspace", 1).to_u8()
                 let wins = extract_json_u64(raw, "total_windows", 0)
                 let sub = extract_json_str(raw, "submap")
-                std.sys.Stdio.write_out(render_status_strip(ws, sub, wins, "Focus leaves a trace."))?
+                std.sys.Stdio.write_out(render_status_strip(ws, sub, wins, "bloodline"))?
             } else {
                 std.sys.Stdio.write_out(render_status_strip(1, "offline", 0, "no compositor socket"))?
             }

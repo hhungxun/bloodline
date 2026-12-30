@@ -91,7 +91,7 @@ pub fn main() fails { std.sys.IoError } {
         let out = ""
         out.push("\n")
         out.push("${crimson}┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓${reset}\n")
-        out.push("${crimson}┃${reset}  ${pulse}bloodline${reset}  ${muted}—  Focus leaves a trace.  [First-Run Guide]${reset}  ${crimson}┃${reset}\n")
+        out.push("${crimson}┃${reset}  ${pulse}bloodline${reset}  ${muted}—  Wayland Window Manager  [First-Run Guide]${reset}  ${crimson}┃${reset}\n")
         out.push("${crimson}┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛${reset}\n")
         out.push("  ${muted}Session:${reset} ${fg}${live_status}${reset}   ${muted}Primary Mod:${reset} ${pulse}${mod_key}${reset}\n")
         out.push("  ${muted}Config:${reset}  ${fg}${config_dir()}/bloodline.conf${reset}\n\n")
@@ -109,7 +109,7 @@ pub fn main() fails { std.sys.IoError } {
         out.push("  ${pulse}${mod_key} + G / N${reset}           Toggle tabbed window group / cycle tabs\n")
         out.push("  ${pulse}${mod_key} + R${reset}               Enter modal resize submap (Esc to exit)\n\n")
 
-        out.push("${crimson}03 / Focus Leaves a Trace (Inspector & IPC)${reset}\n")
+        out.push("${crimson}03 / Window Decision Trace & IPC${reset}\n")
         out.push("  ${pulse}blctl trace${reset}           Inspect why any window was placed or floated\n")
         out.push("  ${pulse}blctl dispatch ...${reset}    Script layouts, workspaces, and rules over private IPC\n")
         out.push("  ${pulse}${mod_key} + Shift + C${reset}       Live-reload bloodline.conf without dropping windows\n\n")

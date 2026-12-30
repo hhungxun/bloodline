@@ -31,7 +31,7 @@ RESET='\033[0m'
 info() { printf "${RED}▸${RESET} %s\n" "$1"; }
 warn() { printf "${PULSE}!${RESET} %s\n" "$1" >&2; }
 
-printf "\n${RED}bloodline${RESET} ${MUTED}— Focus leaves a trace.${RESET}\n"
+printf "\n${RED}bloodline${RESET} ${MUTED}— Hybrid Wayland Window Manager${RESET}\n"
 printf "${MUTED}Installing to %s${RESET}\n\n" "$PREFIX"
 
 # 1. Check Linux & system build dependencies

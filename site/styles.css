@@ -1,135 +1,83 @@
-/* A fixed index beneath five plates. */
+/* Layout and type */
 :root {
   color-scheme: dark;
-  --ink: #0d0c0c;
-  --ivory: #f4eee1;
-  --accent: #ff513f;
-  --text: var(--ivory);
-  --muted: #b5afa5;
-  --rule: #413e39;
+  --ink: #0a090e;
+  --bone: #f7f4f5;
+  --accent: #ff4769;
+  --muted: #c6c3c9;
+  --rule: #918e96;
   --serif: "Cormorant Garamond", Georgia, serif;
   --mono: "IBM Plex Mono", monospace;
-  --pad: clamp(22px, 4vw, 98px);
-  --edge: calc(var(--pad) * 2);
-  --mast: clamp(72px, 9svh, 104px);
-  --dock: calc(clamp(68px, 9svh, 100px) + env(safe-area-inset-bottom));
+  --pad: clamp(24px, 3.5vw, 96px);
 }
 * { box-sizing: border-box }
-html { scroll-behavior: smooth; scroll-padding-bottom: var(--dock) }
-body { margin: 0; background: var(--ink); color: var(--text); font: 16px/1.5 "Space Grotesk", Arial, sans-serif }
-body:before { content:''; pointer-events:none; position:fixed; inset:0; z-index:8; opacity:.038; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23a)' opacity='.85'/%3E%3C/svg%3E") }
-::selection { background: #a32219; color: white }
+html { scroll-behavior: smooth }
+body { margin: 0; background: var(--ink); color: var(--bone); font: clamp(16px, 1.25vw, 24px)/1.5 "Space Grotesk", Arial, sans-serif }
+::selection { background: var(--accent); color: var(--ink) }
 [hidden], .symbols, #notice:empty { display: none !important }
-button, a { color: inherit; padding: 0; font: inherit; cursor: pointer; background: none; border: 0; text-decoration: none; touch-action: manipulation }
-a:hover, button:hover, button[aria-pressed=true], button[aria-expanded=true] { color: var(--accent) }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
-svg { width: 1.28em; height: 1.28em; fill: none; stroke: currentColor; stroke-width: 1.6; flex: none }
+button, a { color: inherit; padding: 0; font: inherit; cursor: pointer; background: none; border: 0; border-radius: 0; text-decoration: none; touch-action: manipulation }
+a:hover, button:hover, button[aria-expanded=true] { color: var(--accent) }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.6; flex: none }
 .out { transform: rotate(-45deg) }
-p, h1, h2, h3, dl, dd, figure { margin: 0 }
-h1, h2, .roman, .welcome, .motto { font: 500 1em/.95 var(--serif); letter-spacing: -.055em }
-code, kbd, .meta, .pin, figcaption { font: 400 .9em/1.5 var(--mono) }
-.meta, .pin, figcaption { text-transform: uppercase; font-size: clamp(10px, .79vw, 14px); letter-spacing: .12em }
-kbd { display: inline-block; border: 1px solid var(--rule); padding: 1px 5px; line-height: 1.35; color: var(--muted) }
+p, h1, h2, h3, dl, dd { margin: 0 }
+h1, h2, .welcome { font: 600 1em/.95 var(--serif); letter-spacing: -.055em }
+code, kbd, .meta { font: 400 .91em/1.5 var(--mono) }
+kbd { border: 1px solid var(--rule); padding: 1px 5px; white-space: nowrap }
+p a, .link, .caption button { text-decoration: underline; text-underline-offset: .22em }
 .skip { position: fixed; top: -100px; left: 1rem; padding: 12px; background: var(--ink); z-index: 20 }
 .skip:focus { top: 1rem }
-.mast, .mast > *, .index, .index a, .actions, .primary, .link, .genre, .toolbar, .toolbar button, .choices button, .title {
+.mast, .mast nav, .mast a, .mast button, .actions, .primary, .link, .toolbar, .toolbar button, .choices button, .title {
   display: flex; align-items: center
 }
-.mast, .index { padding-inline: var(--pad); gap: clamp(22px, 3vw, 72px) }
-.mast { height: var(--mast); font-size: clamp(14px, 1.05vw, 18px); border-bottom: 1px solid var(--rule) }
-.mast > * { gap: .65em; min-height: 44px }
-.brand { font-size: 1.5em; font-weight: 700; letter-spacing: -.055em; gap: .32em }
-.brand img { width: 1.58em; height: auto; filter: hue-rotate(22deg) saturate(1.55) }
-.release { margin-left: -1.7vw; color: var(--muted); text-transform: none; letter-spacing: .02em }
-#grid-toggle { margin-left: auto }
-.index {
-  position: fixed; z-index: 9; bottom: 0; inset-inline: 0; background: var(--ink);
-  height: var(--dock); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--rule);
+.mast, .choices, .toolbar, .actions, .summary .link { font: 600 clamp(14px, 1.06vw, 22px)/1.4 var(--mono) }
+.mast { border-bottom: 1px solid var(--bone) }
+.mast a, .mast button {
+  justify-content: center; gap: .55em; min-height: clamp(60px, 5vw, 90px);
+  padding-inline: 1.6vw; border-left: 1px solid var(--rule)
 }
-.index a { flex: 1; height: 100%; gap: clamp(8px, 1vw, 24px); position: relative; color: var(--muted); font-size: clamp(14px, 1.1vw, 20px) }
-.index i { font: 500 clamp(27px, 2.45vw, 52px)/1 var(--serif); letter-spacing: -.06em }
-.index a::before { content: ""; position: absolute; inset: -1px 0 auto; height: 2px; transform: scaleX(0); transform-origin: left; background: var(--accent); transition: transform .3s }
-.index a[aria-current], .index a:hover { color: var(--ivory) }
-.index a[aria-current] i, .index a:hover i { color: var(--accent) }
-.index a[aria-current]::before, .index a:hover::before { transform: scaleX(1) }
-.index a::after { content: "↗"; margin-left: auto; opacity: 0; color: var(--accent) }
-.index a:hover::after { opacity: 1 }
-main { padding-bottom: var(--dock) }
-section { position: relative; padding-inline: var(--edge) var(--pad); isolation: isolate }
-.margin { position: absolute; top: 50%; transform: translate(-50%,-50%) rotate(180deg); left: calc(var(--pad) * .65); writing-mode: vertical-rl; display: flex; align-items: center; gap: 20px; color: var(--muted); letter-spacing: .2em }
-.margin span { height: clamp(60px, 12svh, 160px); width: 1px; background: var(--rule) }
-section::before, section::after {
-  position: absolute; content: ""; top: 24px; left: calc(var(--pad) * .65 - 6px); width: 13px; height: 13px;
-  background: linear-gradient(var(--muted) 0 0) center / 1px 100% no-repeat, linear-gradient(var(--muted) 0 0) center / 100% 1px no-repeat
+.mast .brand { border: none; font: 700 1.6em/1 "Space Grotesk", sans-serif; letter-spacing: -.055em; padding: 0 0 0 var(--pad) }
+.mast .release { font-size: .85em; font-weight: 400; border: none; padding-inline: 1em; color: var(--muted) }
+.mast .release:hover { color: var(--accent) }
+.mast nav { margin-left: auto }
+.mast nav a:hover, .mast button:hover, .mast > a:last-child:hover, .choices button:hover, .intro .actions a:hover {
+  color: var(--ink); background: var(--bone)
 }
-section::after { top: auto; bottom: 24px }
+.mast :focus-visible, .intro .actions :focus-visible, .choices :focus-visible { outline-offset: -5px }
 
-/* I · Copperplate */
-#overview {
-  display: grid; grid-template-columns: 45% 55%; align-items: center;
-  min-height: calc(100svh - var(--mast) - var(--dock)); scroll-margin-top: var(--mast);
-  padding-block: 32px 48px; overflow: clip
-}
-.intro { position: relative; z-index: 1 }
-.genre { gap: 1.2em; color: var(--muted); letter-spacing: .19em }
-.genre svg { width: 5.7em; height: 2.3em; color: var(--accent) }
-h1 { font-size: 12.85vw; margin: .06em 0 .08em -.045em; letter-spacing: -.055em; white-space: nowrap; width: max-content }
-h1 em { font-weight: 500; letter-spacing: -.065em }
-.motto { font-size: clamp(34px, 3.4vw, 84px); letter-spacing: -.04em; font-style: italic; color: var(--accent) }
-.lede, .folio p, #install .workbench > p:not(.caption) {
-  color: var(--muted); font-size: clamp(16px, 1.27vw, 25px); letter-spacing: -.018em; line-height: 1.62
-}
-.lede { max-width: 22em; margin-top: clamp(22px, 3.1vh, 48px) }
-p a { color: var(--text); text-decoration: underline; text-underline-offset: 4px }
-.actions { gap: clamp(24px, 2.7vw, 60px); margin-top: clamp(30px, 4.4vh, 64px); flex-wrap: wrap }
-.primary, .link { font-size: clamp(15px, 1.12vw, 23px); font-weight: 600; min-height: 44px; gap: 1em; width: fit-content }
-.primary { background: var(--accent); color: var(--ink); gap: 2em; padding: 1em 1.55em; clip-path: polygon(12px 0,100% 0,100% 100%,0 100%,0 12px) }
-.primary:hover { color: var(--ink); background: var(--ivory) }
-.primary:focus-visible { outline-offset: -6px }
-.link { border-bottom: 1px solid var(--rule) }
-.link svg { transition: translate .2s }
-.link:hover svg { translate: 4px }
-figure { position: relative; min-width: 0 }
-.plate { position: relative; margin: auto; width: min(100%, max(39vw, 100svh - var(--mast) - var(--dock) - 80px)); aspect-ratio: 1 }
-#beat, .reticle, .leaders, .engraving, .wave { position: absolute; inset: 0; width: 100%; height: 100% }
-#beat { mix-blend-mode: screen }
-.engraving { background: var(--art) center/contain no-repeat; mask-image: radial-gradient(ellipse 51% 55%, black 75%, transparent 99%) }
-.wave { border-radius: 50%; border: 1px solid var(--accent); opacity: 0 }
-.reticle, .leaders { pointer-events: none; stroke: var(--ivory); stroke-width: .8 }
-.reticle { color: var(--ivory); opacity: .46; transition: transform .32s ease-out }
-.arc { stroke: var(--accent); stroke-width: 2.5 }
-.leaders path { opacity: .7 }
-.leaders rect { fill: var(--ink); stroke-width: 1.8; pointer-events: all; cursor: pointer }
-.leaders g:has(rect:hover) { stroke: var(--accent) }
-.leaders .selected { stroke: var(--accent); stroke-width: 2 }
-.leaders .selected rect { fill: var(--accent); stroke: var(--ivory) }
-.pin { position: absolute; display: flex; align-items: center; height: 44px; gap: .65em; transform: translateY(-100%); text-shadow: 0 1px 4px black; letter-spacing: .1em }
-.pin b { color: var(--accent); font-weight: 400 }
-.pin:nth-of-type(2) { left: 1.67%; top: 18.17% }
-.pin:nth-of-type(3) { right: 1.67%; top: 25.17% }
-.pin:nth-of-type(4) { left: 1.67%; top: 72.67% }
-.pin:nth-of-type(5) { right: 1.67%; top: 83% }
-figcaption { position: absolute; width: 100%; text-align: center; top: calc(100% + 2px); color: var(--muted); letter-spacing: .07em; font-size: clamp(10px,.75vw,14px) }
-#follow { display: inline-flex; align-items: center; gap: .5em; margin-left: .7em; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; min-height: 28px }
+/* Overview */
+#overview { display: grid; grid-template-columns: 55% 45%; isolation: isolate }
+.intro { display: flex; flex-direction: column; border-right: 1px solid var(--bone); min-width: 0 }
+h1 { font-size: 13.6vw; margin: auto 0 0; padding: .32em 0 .2em calc(var(--pad) - .038em) }
+.lede { font-size: clamp(28px, 2.85vw, 72px); letter-spacing: -.045em; line-height: 1.12; max-width: 18em; margin-inline: var(--pad); text-wrap: balance }
+.details { max-width: 46ch; margin: 1.6em var(--pad) 3.5vw; color: var(--muted); font: clamp(15px, 1.15vw, 24px)/1.6 var(--mono) }
+.details a, .summary a, .caption code, #install p code { color: var(--bone) }
+p a:hover { color: var(--accent) }
+.actions { gap: 2em; flex-wrap: wrap; margin-top: 2em }
+.intro .actions { margin-top: auto; border-top: 1px solid var(--bone); gap: 0; font-size: clamp(16px, 1.35vw, 32px) }
+.intro .actions a { flex: 1; justify-content: center; padding: 1.3em 0; gap: .7em; text-decoration: none }
+.primary { color: var(--ink); background: var(--accent); border-right: 1px solid var(--bone) }
+.engraving { min-height: 46vw; background: var(--art) center/contain no-repeat; mix-blend-mode: lighten }
 
-/* II–V · folios and work surfaces */
-.spread { display: grid; grid-template-columns: 32% minmax(0,1fr); align-items: center; gap: 5vw; min-height: calc(100svh - var(--dock)); border-top: 1px solid var(--rule); padding-block: clamp(64px, 9vh, 144px) }
-.folio { position: sticky; top: 5vh; align-self: start; min-width: 0 }
-.roman { display: block; color: var(--accent); font-size: clamp(120px, 12vw, 310px); line-height: .8; margin: -.08em 0 .24em -.04em; letter-spacing: -.075em }
-h2 { font-size: 5.1vw; margin: 0 0 .4em -.03em }
-.folio p { max-width: 23em; margin-bottom: 2em }
-.choices { border-top: 1px solid var(--rule) }
-.choices button { width: 100%; border-bottom: 1px solid var(--rule); padding: .8em .15em; gap: 1em; font-size: clamp(16px,1.25vw,26px) }
-.choices button[aria-pressed=true]::after { content: "→"; margin-left: auto }
-.toolbar { gap: 12px; justify-content: space-between; font-size: clamp(14px, 1vw, 20px); padding-block: 6px }
-.toolbar button { gap: .6em; min-height: 42px }
+/* Interactive examples */
+.spread { display: grid; grid-template-columns: 36% minmax(0,1fr); border-top: 1px solid var(--bone) }
+.summary { min-width: 0; padding: var(--pad); border-right: 1px solid var(--bone) }
+h2 { font-size: 5.6vw; margin: 0 0 .45em -.035em }
+.summary p { max-width: 34ch; color: var(--muted); margin-bottom: 2em }
+.summary .link { gap: .6em; width: fit-content }
+.choices { margin-inline: calc(-1 * var(--pad)); border-top: 1px solid var(--rule) }
+.choices button { width: 100%; border-bottom: 1px solid var(--rule); padding: 1.1em var(--pad); gap: 1em }
+.choices button[aria-pressed=true] { color: var(--ink); background: var(--accent) }
+.workbench { padding: calc(var(--pad) * .7) var(--pad) var(--pad); min-width: 0 }
+.toolbar { gap: 12px; justify-content: space-between; padding-block: 6px }
+.toolbar button { gap: .6em; min-height: 44px }
 .toolbar code { overflow-wrap: anywhere }
-.caption { font-size: clamp(13px, 1vw, 18px); color: var(--muted); margin-top: 1em; line-height: 1.6 }
-.caption button { flex: none; color: var(--text); text-decoration: underline; text-underline-offset: 4px }
-.desktop, .atlas { position: relative; height: clamp(400px, 36vw, 850px); container-type: inline-size }
-.desktop {
-  --active: #ff4769; --inactive: #686270; --tab: #ff8292; --duration: 160ms; --pulse: 140ms; --bw: 2px;
-  border: 1px solid var(--rule); background: #100f14; color: #f7f4f5
+.caption, #trace p { font-size: clamp(14px, 1.04vw, 20px); color: var(--muted); margin-top: 1em; line-height: 1.55 }
+.caption button { flex: none }
+.desktop, .preview {
+  position: relative; height: clamp(400px, 36vw, 950px); container-type: inline-size;
+  border: 1px solid var(--rule); background: #100f14;
+  --active: #ff4769; --inactive: #686270; --tab: #ff8292; --duration: 160ms; --bw: 2px
 }
 .tiles { position: absolute; inset: 10px }
 .window, .sample {
@@ -144,8 +92,6 @@ h2 { font-size: 5.1vw; margin: 0 0 .4em -.03em }
   background: var(--tab); clip-path: polygon(0 0,100% 0,0 100%)
 }
 .window:focus-visible, .sample:focus-visible { outline-color: white; outline-offset: -4px }
-.pulsing { animation: pulse var(--pulse) ease-out }
-@keyframes pulse { from { border-color: var(--tab); box-shadow: inset 0 0 0 3px var(--tab) } }
 .title { padding: .6em 1.4em; gap: .8em; white-space: nowrap; background: #ffffff08; border-bottom: 1px solid #ffffff17; color: #dbd8df; font-size: .96em }
 .window code, .sample code { display: block; padding: 1.2em; white-space: pre; font-size: 1em }
 .window b, .sample b { color: #ff8292 }
@@ -154,155 +100,112 @@ h2 { font-size: 5.1vw; margin: 0 0 .4em -.03em }
 .machine { display: flex; align-items: center; justify-content: center; margin: auto; min-height: 0; width: 100% }
 .machine img { width: 25%; max-width: 100px }
 .swatches { display: block; width: 9em; height: 1em; margin-top: .65em; background: linear-gradient(to right,#8b0e2a 20%,#ef164d 20% 40%,#ff4769 40% 60%,#ff8292 60% 80%,#f7f4f5 80%) }
-.pip { z-index: 2 !important; right: 8%; bottom: 9%; width: 30%; aspect-ratio: 16/9; box-shadow: 0 6px 18px #0008 }
+.pip { z-index: 2 !important; right: 8%; bottom: 9%; width: 30%; aspect-ratio: 16/9 }
 .video { height: 100%; background: var(--art) 50% 36%/cover }
 .video-label { position: absolute; bottom: 0; left: 0; background: #101015; padding: .2em .65em }
-#trace { position: absolute; z-index: 3; inset: 4% auto auto 3%; background: #141317; padding: 6px 18px 20px; width: min(320px,94%); border: 1px solid var(--active); font-size: 14px; box-shadow: 0 15px 30px #0009 }
-#decision { margin-bottom: 1em; color: #ff8292 }
-dl { display: grid; grid-template-columns: auto 1fr }
-#trace dd { font: 13px/1.6 var(--mono); text-align: right }
+#trace { border: 1px solid var(--rule); border-top: 0; padding: 0 1.2em 1em }
+#decision { color: var(--accent); overflow-wrap: anywhere }
+#trace p { margin-top: .4em }
 @container (max-width: 540px) {
-  .machine img { display: none }
-  .pip { width: 44%; right: 5% }
+  .machine img, .title svg { display: none }
+  .pip { width: 44%; left: 5%; bottom: 6% }
   .tiles[data-mode=columns] .title { writing-mode: vertical-rl; padding: 2em .7em; align-self: center }
   .tiles[data-mode=columns] :is(code,.machine) { display: none }
 }
-
-/* III · config atlas */
-.paper { --text: #191712; --rule: #b6aea0; --muted: #565148; --accent: #ab281b; color: var(--text); background: #ede8dc }
-.atlas {
-  background: linear-gradient(#766b5321 1px,transparent 1px), linear-gradient(90deg,#766b5321 1px,transparent 1px);
-  background-size: 24px 24px; border: 1px solid var(--rule);
-  --active: #ff4769; --inactive: #686270; --tab: #ff8292; --duration: 160ms; --pulse: 140ms; --bw: 2px
-}
 .sample {
-  width: 56%; height: 73%; top: 7%; left: 5%; touch-action: none; cursor: grab;
-  box-shadow: 6px 10px 28px #201b1338; font-size: clamp(11px,1.82cqw,23px)
+  width: 62%; height: 78%; top: 6%; left: 4%; touch-action: none; cursor: grab;
+  font-size: clamp(11px, 1.82cqw, 25px)
 }
-.sample + .sample { top: 42%; left: 49%; width: 46%; height: 50%; background: #101015 }
+.sample + .sample { top: 42%; left: 57%; width: 39%; height: 50%; background: #101015 }
 .sample .title { padding: .95em 1.7em }
 .sample[aria-pressed=true] { transform: translateY(-5px) }
-.atlas.no-tab .sample::after { display: none }
+.preview.no-tab .sample::after { display: none }
 .sample.dragging { cursor: grabbing; transition: none }
-.sample svg { color: var(--active); width: 65%; height: 30%; align-self: center; margin: auto }
-.timing { padding-left: 1.2em; color: var(--tab) }
 #preset-code { line-height: 1.78 }
 
-/* IV and V · index and colophon */
-.directory h3, #install .meta:not(.margin) { color: var(--accent) }
-.directory dl { margin-top: 1.4em; border-top: 1px solid var(--rule); align-items: center; grid-template-columns: 45% 1fr }
-.directory dl + h3 { margin-top: 4em }
-.directory dt, .directory dd, #bindings > * { padding-block: 1em; height: 100%; align-content: center; border-bottom: 1px solid var(--rule) }
-.directory dt { font-size: clamp(16px,1.44vw,32px); letter-spacing: -.045em }
-.directory dd { color: var(--muted); font-size: clamp(14px,1vw,21px) }
-#command { display: block; overflow-wrap: anywhere; padding: 1.6em 0; border-block: 1px solid var(--rule); font-size: clamp(15px,1.35vw,36px); user-select: all }
-.welcome { font-size: clamp(44px, 4vw, 104px); margin: 1.2em 0 .4em }
-#install .workbench p { max-width: 42em }
-#install p code { color: var(--text) }
-dialog { width: min(92vw, 580px); max-height: 85svh; background: var(--ink); color: var(--text); border: 1px solid var(--rule); padding: 0 clamp(16px,3vw,44px) 28px; overscroll-behavior: contain }
+/* Suite and installation */
+dl { display: grid }
+.directory dl { grid-template-columns: 43% 1fr }
+.directory dt, .directory dd, #bindings > * { padding-block: 1.15em; align-content: center; border-bottom: 1px solid var(--rule) }
+.directory dt { font: 600 clamp(15px, 1.2vw, 30px)/1.35 var(--mono); padding-inline: var(--pad) 1em }
+.directory dd { color: var(--muted); font-size: .93em; padding-right: var(--pad) }
+.directory :nth-last-child(-n+2) { border-bottom: none }
+.meta { color: var(--accent); font-size: 1em }
+#command { display: block; overflow-wrap: anywhere; padding: 1.6em 0; border-block: 1px solid var(--rule); font-size: clamp(15px, 1.4vw, 40px); user-select: all }
+.welcome { font-size: clamp(42px, 4vw, 104px); margin: 1.1em 0 .4em }
+#install .workbench p { max-width: 50ch; color: var(--muted) }
+#install .actions { border-top: 1px solid var(--rule); padding-top: 1.5em }
+#install .actions > * { gap: .5em; min-height: 44px }
+dialog { width: min(92vw, 580px); max-height: 85svh; background: var(--ink); color: var(--bone); border: 1px solid var(--rule); padding: 0 clamp(16px,3vw,44px) 28px; overscroll-behavior: contain }
 dialog::backdrop { background: #070606ca }
 dialog .toolbar { position: sticky; top: 0; background: var(--ink); padding-block: 1.2em }
 dialog h2 { margin: 0; font-size: 48px }
 dialog p { color: var(--muted); padding-bottom: 1em }
 #bindings { grid-template-columns: 1fr auto; font-size: 14px }
 #bindings dd { text-align: right }
-#notice { position: fixed; z-index: 11; bottom: calc(var(--dock) + 10px); left: 50%; transform: translateX(-50%); padding: 10px 16px; background: var(--ivory); color: var(--ink); text-align: center }
-.blueprint {
-  position: fixed; inset: 0; z-index: 10; pointer-events: none;
-  background: linear-gradient(90deg, #7ec4f077 1px, transparent 1px) center top / calc((100% - 2 * var(--pad)) / 12) 100%,
-    linear-gradient(#7ec4f04a 1px,transparent 1px) center top / 100% 32px, #1a679527
-}
-.blueprint::after { content: ""; position: absolute; inset: var(--mast) var(--pad) var(--dock); outline: 1px solid #8ec7eb }
-
+#notice { position: fixed; z-index: 11; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 16px; background: var(--bone); color: var(--ink); text-align: center }
 @media (max-width: 1100px) {
-  .spread { grid-template-columns: 34% minmax(0,1fr); gap: 4vw }
-  .sample { width: 60% }
-  .sample + .sample { top: 48%; height: 45%; width: 43%; left: 54% }
-  .directory dl { grid-template-columns: 1fr }
-  .directory dt { padding-bottom: 0; border-bottom: 0; font-size: 1.3em }
-  .directory dd { padding-top: .3em }
-  .lede { max-width: 19em }
-  .index a::after { display: none }
+  .mast a, .mast button { padding-inline: 1.2vw }
+  .details { margin-bottom: 2.5em }
+  .sample { width: 74%; height: 70%; top: 4% }
+  .sample + .sample { width: 52%; height: 32%; left: 44%; top: 64% }
+  .directory dl { grid-template-columns: 48% 1fr }
 }
 @media (max-width: 900px) {
-  :root { --edge: 6vw; --pad: 5vw }
-  .margin, section::before, section::after { display: none }
-  .actions { gap: 16px }
-  .primary { gap: 1em; padding: .84em 1.2em }
-  .lede { max-width: 18em }
-  .pin { letter-spacing: .03em }
-  .spread { display: block; padding: 56px var(--pad) 64px; min-height: auto }
-  .folio { position: static; margin-bottom: 32px }
-  .roman { float: right; font-size: 92px; margin: 0 }
-  h2 { font-size: clamp(43px, 9vw, 84px) }
-  .folio p { max-width: 76%; margin-bottom: 1.35em }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; column-gap: 15px; clear: both }
-  .choices button { font-size: 15px; gap: .5em }
-  .desktop, .atlas { height: clamp(370px,65vw,500px) }
-  .directory dl { grid-template-columns: 46% 1fr }
-  .directory dt { font-size: 17px; padding-block: 1em; border-bottom: 1px solid var(--rule) }
-  .directory dd { padding-top: 1em }
-  #eco-title br { display: none }
-  #eco-title em::before { content: " " }
+  .mast .release { display: none }
+  .mast a, .mast button { padding-inline: 1.5vw }
+  .mast kbd { display: none }
+  .spread { grid-template-columns: 1fr }
+  .summary { border-right: 0; padding-bottom: 0 }
+  h2 { font-size: clamp(52px, 9vw, 82px); margin-bottom: .3em }
+  .summary p { max-width: 52ch; margin-bottom: 1.5em }
+  .choices { display: grid; grid-template-columns: 1fr 1fr }
+  .choices button { padding: 1em var(--pad); gap: .7em }
+  .choices button:nth-child(odd) { border-right: 1px solid var(--rule) }
+  .desktop, .preview { height: clamp(390px, 60vw, 500px) }
+  .directory dl { border-top: 1px solid var(--rule); grid-template-columns: 42% 1fr }
 }
 @media (max-width: 740px) {
-  :root { --edge: var(--pad); --mast: 62px; --dock: calc(62px + env(safe-area-inset-bottom)) }
-  .mast { font-size: 13px; gap: 4vw }
-  .brand { font-size: 20px }
-  .mast > * { gap: .3em }
-  .mast kbd, .release, #grid-toggle span { display: none }
-  #grid-toggle { justify-content: center; min-width: 32px }
-  .index { gap: 0; padding-inline: 0 }
-  .index a { font-size: clamp(10px, 2.5vw, 14px); flex-direction: column; justify-content: center; gap: 4px; letter-spacing: -.02em }
-  .index i { font-size: 21px }
-  #overview { display: flex; flex-direction: column; justify-content: center; padding: 30px var(--pad) 54px; gap: 18px }
-  .intro, figure { width: min(100%, 470px) }
-  .genre { font-size: 9px; letter-spacing: .14em }
-  h1 { font-size: min(25vw, 132px); margin-block: .015em .04em }
-  .motto { font-size: clamp(27px, 7.8vw, 42px) }
-  .lede { font-size: 15px; line-height: 1.45; max-width: 26em; margin-top: 15px }
-  .actions { margin-top: 20px; column-gap: 22px }
-  .primary, .link { font-size: 14px }
-  .plate { width: min(100%,max(330px,44svh)) }
-  .pin { font-size: 10px; height: 34px; gap: .4em }
-  .pin:nth-of-type(4) { top: calc(72.67% + 34px) }
-  .pin:nth-of-type(5) { top: calc(83% + 34px) }
-  figcaption { top: calc(100% + 6px); font-size: 9px }
+  :root { --pad: 5vw }
+  .mast { flex-wrap: wrap; font-size: 13px }
+  .mast .brand { margin-right: auto }
+  .mast a, .mast button { min-height: 49px; padding-inline: 3vw; gap: .2em }
+  .mast nav { width: 100%; order: 1; border-top: 1px solid var(--rule) }
+  .mast nav a { flex: auto; padding: 0; min-height: 44px }
+  .mast nav a:first-child { border: 0 }
+  #overview { grid-template-columns: 1fr }
+  .intro { border: 0 }
+  h1 { font-size: 25vw; padding-block: .32em .24em }
+  .lede { font-size: clamp(25px, 6.5vw, 38px) }
+  .details { font-size: 14px; margin-block: 1.35em 2em }
+  .intro .actions { border-bottom: 1px solid var(--bone); font-size: clamp(14px, 3.5vw, 18px) }
+  .intro .actions a { gap: .35em; padding-block: 1.15em }
+  .engraving { min-height: min(94vw, 56svh); background-size: contain }
+  .summary { padding-top: 2em }
   .directory dl { grid-template-columns: 1fr }
-  .directory dt { padding-bottom: 0; border-bottom: 0; font-size: 1.2em }
-  .directory dd { padding-top: .35em }
-  .toolbar { font-size: 13px }
+  .directory dt { border: 0; padding-bottom: 0; font-size: 1em }
+  .directory dd { padding: .35em var(--pad) 1.2em }
+  .toolbar, .choices { font-size: 13px }
   .toolbar button { gap: .35em }
-  .toolbar kbd { font-size: 10px; padding: 2px }
-  .toolbar button span { white-space: nowrap }
-  .choices button[aria-pressed=true]::after { display: none }
-  .choices button[aria-pressed=true] { border-color: currentColor }
-  .roman { font-size: 72px }
-  .folio p { max-width: none; clear: both; padding-top: 12px }
-  .sample { width: 76%; font-size: clamp(10px, 2vw, 13px); left: 3%; height: 69%; top: 4% }
-  .sample + .sample { width: 58%; left: 39%; height: 33%; top: 65% }
-  .sample + .sample code { padding-block: .6em }
-  .sample + .sample svg { height: 20% }
-  #bindings { font-size: 12px }
-  .caption { font-size: 12px }
-}
-@media (max-width: 400px) {
-  .mast { gap: 2.8vw }
-  .choices button { font-size: 13px }
-  .toolbar { font-size: 12px; gap: 4px }
-  .sample { width: 80% }
+  .toolbar kbd { display: none }
+  .choices button { padding-inline: 3.5vw }
+  .sample { width: 84%; font-size: clamp(10px, 2vw, 13px); left: 3% }
+  .sample + .sample { width: 62%; left: 35% }
   .sample code { padding: 1em .6em }
-  .sample + .sample { width: 60%; left: 38% }
-  .actions { column-gap: 15px }
-  .roman { font-size: 60px }
+  #install .actions { gap: 1em; justify-content: space-between; font-size: 13px }
+  #bindings { font-size: 12px }
+  #notice { width: max-content; max-width: 95vw }
+}
+@media (max-width: 380px) {
+  .mast, .toolbar, .choices, #install .actions { font-size: 12px }
+  .sample { width: 94% }
+  .pip { width: 48% }
+  .choices button { gap: .45em }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
-/* Hero artwork • built-in imagegen prompt
-Square editorial hero artwork. A single magnificent, highly detailed anatomical heart in antique ivory copperplate engraving floats at the center of an almost-black #0A090E background. Behind it is a large flat circular vermilion crimson blood-red disk with weathered screenprint grain like a red sun, partially eclipsed by the heart. Gothic scientific atlas, macabre and exquisite, a two-ink risograph etching on black paper. The heart is dimensional, iconic and monumental, dramatically lit from upper left, highly legible fine white hatchwork, deep black shadows, with a network of vivid red coronary arteries across the ivory surface. The arching aorta and vessels extend past the top of the disk, pointed tip of the heart extends below it, slanting slightly right. From the vessels fine branching crimson filaments spread wildly out left and right into the dark like intricate botanical leafless boughs, fading to black towards the frame edges. Sparse crimson ink flecks. Heart occupies about 50 percent width and 76 percent height, crimson sun centered behind it about 65 percent of frame width. Black generous margins. Fine engraved hand-drawn linework, sharp, premium art print, dramatic chiaroscuro. No writing, no typography, no diagram labels, no border, no other objects, no people, no photography, no gore, no glossy 3D.
-*/
 
 /* Google Fonts • Latin subsets via Fontsource
 Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)

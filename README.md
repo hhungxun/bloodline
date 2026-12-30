@@ -4,8 +4,6 @@
 
 <h1 align="center">bloodline</h1>
 
-<p align="center"><strong>Focus leaves a trace.</strong></p>
-
 <p align="center">
   A hybrid (tiling + floating) Wayland window manager written in <a href="https://blood-lang.org/">Blood</a> on top of a thin <code>wlroots-0.20</code> C FFI bridge.
 </p>

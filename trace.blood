@@ -1,6 +1,6 @@
 namespace bloodline.trace
 
-/// Redacted decision-trace entry ("Focus leaves a trace.").
+/// Redacted decision-trace entry recording why a window was placed, floated, or focused.
 /// Never retains private titles, raw keystrokes, clipboard data, or pixels.
 @derive(Eq, Show)
 pub struct TraceEntry {
@@ -70,7 +70,7 @@ pub fn TraceLog.format_inspector(log: TraceLog, max_rows: u64) -> str {
     if log.entries.is_empty() {
         return "bloodline inspector — no recorded decisions\n"
     }
-    let out = "bloodline inspector — Focus leaves a trace (${log.entries.len()} entries)\n"
+    let out = "bloodline trace (${log.entries.len()} entries)\n"
     let start: u64 = if log.entries.len() > max_rows { log.entries.len() - max_rows } else { 0 }
     for i in start..log.entries.len() {
         let e = log.entries[i]

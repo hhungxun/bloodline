@@ -5,7 +5,6 @@ const all = selector => [...document.querySelectorAll(selector)];
 const onClick = (selector, callback) => all(selector).forEach(el => el.addEventListener('click', () => callback(el)));
 const press = (selector, chosen) => all(selector).forEach(el => el.setAttribute('aria-pressed', el === chosen));
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const notice = $('#notice');
 let noticeTimer;
 function announce(message) {
@@ -13,92 +12,6 @@ function announce(message) {
   notice.textContent = message;
   noticeTimer = setTimeout(() => { notice.textContent = ''; }, 2300);
 }
-
-// A continuous scroll with an index that also works without scripting.
-const links = all('.index a');
-const plates = links.map(link => $(link.hash));
-function markPlate() {
-  const end = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const current = end ? plates.at(-1) : plates.findLast(plate => plate.getBoundingClientRect().top <= innerHeight * .4);
-  links.forEach((link, index) => {
-    if (plates[index] === current) link.setAttribute('aria-current', 'location');
-    else link.removeAttribute('aria-current');
-  });
-}
-window.addEventListener('scroll', markPlate, { passive: true });
-window.addEventListener('resize', markPlate);
-markPlate();
-
-const grid = $('#grid-toggle');
-onClick('#grid-toggle', () => {
-  const overlay = $('.blueprint');
-  overlay.hidden = !overlay.hidden;
-  grid.setAttribute('aria-pressed', !overlay.hidden);
-});
-
-// I · The plate and its four references.
-const beat = $('#beat');
-const reticle = $('.reticle');
-const legend = $('#legend');
-const follow = $('#follow');
-const prompt = legend.textContent;
-const notes = [
-  ['Pure Blood · Window policy and layouts', 'Core', '#ecosystem'],
-  ['140 ms · A single flash on focus', 'Try Pulse', '#playground'],
-  ['Super+I · Decision trace preview', 'Inspect', '#playground'],
-  ['Live reload · Save to apply changes', 'Atlas', '#config']
-];
-const pins = all('.pin');
-const leaders = all('.leaders g');
-function heartbeat() {
-  if (reduced.matches) return;
-  const art = $('.engraving');
-  const wave = $('.wave');
-  for (const el of [art, wave]) el.getAnimations().forEach(animation => animation.cancel());
-  art.animate([
-    { transform: 'scale(1)' }, { transform: 'scale(1.045)', offset: .2 },
-    { transform: 'scale(.995)', offset: .46 }, { transform: 'scale(1.018)', offset: .6 },
-    { transform: 'scale(1)' }
-  ], { duration: 600, easing: 'ease-out' });
-  wave.animate([{ transform: 'scale(.33)', opacity: .9 }, { transform: 'scale(1)', opacity: 0 }],
-    { duration: 750, easing: 'ease-out' });
-}
-let selected = -1;
-function annotate(index) {
-  selected = index;
-  press('.pin', pins[index]);
-  leaders.forEach((leader, i) => leader.classList.toggle('selected', i === index));
-  const note = notes[index];
-  legend.textContent = note ? note[0] : prompt;
-  follow.hidden = !note;
-  if (note) {
-    follow.textContent = note[1] + ' →';
-    follow.href = note[2];
-  }
-  heartbeat();
-}
-pins.forEach((pin, i) => {
-  pin.addEventListener('click', () => annotate(selected === i ? -1 : i));
-  leaders[i].querySelector('rect').addEventListener('click', () => pin.click());
-});
-beat.addEventListener('click', () => annotate(1));
-beat.addEventListener('pointermove', event => {
-  if (reduced.matches || event.pointerType === 'touch') return;
-  const bounds = beat.getBoundingClientRect();
-  const x = (event.clientX - bounds.left) / bounds.width - .5;
-  const y = (event.clientY - bounds.top) / bounds.height - .5;
-  reticle.style.transform = `translate(${x * 22}px,${y * 22}px) rotate(${x * 36}deg)`;
-});
-beat.addEventListener('pointerleave', () => { reticle.style.transform = ''; });
-follow.addEventListener('click', () => {
-  if (selected === 2) {
-    focusWindow(pip);
-    inspect(true);
-  } else if (selected === 1) {
-    inspect(false);
-    focusWindow(front);
-  }
-});
 
 // Compute placements in logical pixels like layout.blood, including the remainder
 // on the first children. The pinned client stays outside the tiling tree.
@@ -143,28 +56,27 @@ const layoutNames = () => $('[data-layout][aria-pressed=true]').textContent;
 function updateDecision() {
   const floating = focused === pip;
   $('#subject').textContent = focused.querySelector('.title, .video-label').textContent;
-  $('#decision').textContent = floating ? 'Title matched rule 03 · float and pin' :
-    'No floating rule matched · apply ' + layoutNames();
-  $('#mode').textContent = floating ? 'Floating' : 'Tiled';
-  $('#pinned').textContent = floating ? 'Yes' : 'No';
-}
-function pulse(element) {
-  element.classList.remove('pulsing');
-  void element.offsetWidth;
-  element.classList.add('pulsing');
+  $('#decision').textContent = floating
+    ? 'rule = title:Picture-in-Picture|float|pin'
+    : 'No floating rule matched.';
+  $('#mode').textContent = floating
+    ? 'This title matches a rule in bloodline.conf. The window floats and stays pinned across workspaces.'
+    : 'The window tiles in the ' + layoutNames() + ' layout.';
 }
 function focusWindow(client) {
   focused = client;
   if (client !== pip) front = client;
   press('.window', client);
   arrange();
-  pulse(client);
   updateDecision();
 }
 function inspect(show) {
   inspector.hidden = !show;
   toggle.setAttribute('aria-expanded', show);
-  if (show) updateDecision();
+  if (show) {
+    updateDecision();
+    inspector.scrollIntoView({ block: 'nearest' });
+  }
 }
 onClick('[data-layout]', button => {
   tiles.dataset.mode = button.dataset.layout;
@@ -183,23 +95,23 @@ onClick('#dismiss', () => {
   toggle.focus({ preventScroll: true });
 });
 
-// III · Generate the preview and the copyable config from the same values.
+// Generate the preview and the copyable config from the same values.
 const presets = {
   crimson: { width: 2, active: '#ff4769', inactive: '#686270', tab: '#ff8292', showTab: true, duration: 160, pulse: 140 },
   moon: { width: 4, active: '#ef164d', inactive: '#714048', tab: '#ffba65', showTab: true, duration: 220, pulse: 180 },
   zero: { width: 0, active: '#ff4769', inactive: '#686270', tab: '#ff8292', showTab: false, duration: 120, pulse: 100 },
   fast: { width: 1, active: '#ff8292', inactive: '#484550', tab: '#ff4769', showTab: true, duration: 80, pulse: 80 }
 };
-const atlas = $('.atlas');
+const preview = $('.preview');
 const samples = all('.sample');
 function applyPreset(button) {
   const p = presets[button.dataset.preset];
   press('[data-preset]', button);
   for (const [name, value] of Object.entries({
     bw: p.width + 'px', active: p.active, inactive: p.inactive, tab: p.tab,
-    duration: p.duration + 'ms', pulse: p.pulse + 'ms'
-  })) atlas.style.setProperty('--' + name, value);
-  atlas.classList.toggle('no-tab', !p.showTab);
+    duration: p.duration + 'ms'
+  })) preview.style.setProperty('--' + name, value);
+  preview.classList.toggle('no-tab', !p.showTab);
   $('#preset-code').textContent = [
     'border_width = ' + p.width,
     'border_active_color = ' + p.active,
@@ -210,8 +122,6 @@ function applyPreset(button) {
     'animation_duration_ms = ' + p.duration,
     'pulse_duration_ms = ' + p.pulse
   ].join('\n');
-  $('.timing').textContent = p.duration + ' ms / ' + p.pulse + ' ms pulse';
-  pulse($('.sample[aria-pressed=true]'));
 }
 onClick('[data-preset]', applyPreset);
 applyPreset($('[data-preset]'));
@@ -223,16 +133,15 @@ function resetSamples() {
   }
 }
 function moveSample(sample, left, top) {
-  sample.style.left = Math.max(0, Math.min(atlas.clientWidth - sample.offsetWidth, left)) + 'px';
-  sample.style.top = Math.max(6, Math.min(atlas.clientHeight - sample.offsetHeight, top)) + 'px';
+  sample.style.left = Math.max(0, Math.min(preview.clientWidth - sample.offsetWidth, left)) + 'px';
+  sample.style.top = Math.max(6, Math.min(preview.clientHeight - sample.offsetHeight, top)) + 'px';
 }
 onClick('#reset', resetSamples);
-new ResizeObserver(resetSamples).observe(atlas);
+new ResizeObserver(resetSamples).observe(preview);
 for (const sample of samples) {
   let drag;
   function activate() {
     press('.sample', sample);
-    pulse(sample);
   }
   sample.addEventListener('click', event => {
     if (!event.detail) activate();
@@ -262,7 +171,7 @@ for (const sample of samples) {
   });
 }
 
-// V · Installation and reference
+// Installation and reference
 onClick('[data-copy]', async button => {
   const source = document.getElementById(button.dataset.copy);
   try {
@@ -311,14 +220,9 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
-  if (event.key.toLowerCase() === 'g') grid.click();
   if (event.key === '/') {
     event.preventDefault();
     dialog.showModal();
   }
-  if (event.key === 'Escape') {
-    if (!inspector.hidden) inspect(false);
-    else if (selected !== -1) annotate(-1);
-    else if (!$('.blueprint').hidden) grid.click();
-  }
+  if (event.key === 'Escape' && !inspector.hidden) inspect(false);
 });

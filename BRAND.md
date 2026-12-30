@@ -2,8 +2,6 @@
 
 ![The bloodline mark, a lowercase b built from three tiles](assets/logo.svg)
 
-**Focus leaves a trace.**
-
 A hybrid Wayland window manager written in Blood. Tile an editor, float a mixer, send a
 terminal to the scratchpad. When a window lands somewhere unexpected, point at it and
 see which decision put it there.
@@ -143,7 +141,7 @@ the event number. Locking clears history and dismisses every surface.
 
 ## README art direction
 
-Lead with the mark, wordmark and **Focus leaves a trace.** Follow with one sentence
+Lead with the mark, wordmark, and a direct one-sentence description of what bloodline does. Follow with one sentence
 describing the hybrid Wayland desktop and a link to the current release status.
 
 Use one 16∶9 frame. Put an editor on the left, two terminals on the right and a
