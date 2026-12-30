@@ -1,7 +1,7 @@
-namespace bloodwm.wm
+namespace bloodline.wm
 
 test "master-stack tiles two windows with gaps" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("alacritty", "Alacritty", .Tiled)
     let w2 = wm.add_window("firefox", "firefox", .Tiled)
@@ -21,7 +21,7 @@ test "master-stack tiles two windows with gaps" {
 }
 
 test "hybrid mode keeps floating window on layer 1 while tiling others" {
-    let area = bloodwm.types.Rect.new(0, 0, 1000, 800)
+    let area = bloodline.types.Rect.new(0, 0, 1000, 800)
     let wm = WmState.new(area)
     let w1 = wm.add_window("term", "foot", .Tiled)
     let w2 = wm.add_window("dialog", "pavucontrol", .Floating)
@@ -45,7 +45,7 @@ test "hybrid mode keeps floating window on layer 1 while tiling others" {
 }
 
 test "fullscreen covers full output on layer 2" {
-    let area = bloodwm.types.Rect.new(0, 0, 1280, 720)
+    let area = bloodline.types.Rect.new(0, 0, 1280, 720)
     let wm = WmState.new(area)
     let w1 = wm.add_window("video", "mpv", .Tiled)
     let _ = wm.dispatch(.ToggleFullscreen)
@@ -58,7 +58,7 @@ test "fullscreen covers full output on layer 2" {
 }
 
 test "workspace switching and moving windows" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("editor", "hx", .Tiled)
     let w2 = wm.add_window("browser", "firefox", .Tiled)
@@ -74,7 +74,7 @@ test "workspace switching and moving windows" {
 }
 
 test "focus cycling and promote to master" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("one", "app", .Tiled)
     let w2 = wm.add_window("two", "app", .Tiled)
@@ -94,7 +94,7 @@ test "focus cycling and promote to master" {
 }
 
 test "columns and monocle layouts" {
-    let area = bloodwm.types.Rect.new(0, 0, 900, 600)
+    let area = bloodline.types.Rect.new(0, 0, 900, 600)
     let wm = WmState.new(area)
     let _ = wm.add_window("a", "app", .Tiled)
     let _ = wm.add_window("b", "app", .Tiled)
@@ -114,7 +114,7 @@ test "columns and monocle layouts" {
 }
 
 test "removing focused window shifts focus and relayouts" {
-    let area = bloodwm.types.Rect.new(0, 0, 1000, 500)
+    let area = bloodline.types.Rect.new(0, 0, 1000, 500)
     let wm = WmState.new(area)
     let w1 = wm.add_window("a", "app", .Tiled)
     let w2 = wm.add_window("b", "app", .Tiled)
@@ -127,8 +127,8 @@ test "removing focused window shifts focus and relayouts" {
 }
 
 test "multi-monitor outputs tile independently and switch focus" {
-    let left = bloodwm.types.Rect.new(0, 0, 1920, 1080)
-    let right = bloodwm.types.Rect.new(1920, 0, 1920, 1080)
+    let left = bloodline.types.Rect.new(0, 0, 1920, 1080)
+    let right = bloodline.types.Rect.new(1920, 0, 1920, 1080)
     let wm = WmState.new(left)
     assert wm.upsert_monitor(2, "DP-2", right)
 
@@ -153,7 +153,7 @@ test "multi-monitor outputs tile independently and switch focus" {
 }
 
 test "interactive super+LMB drag floats and moves tiled window, super+RMB resizes" {
-    let area = bloodwm.types.Rect.new(0, 0, 1000, 800)
+    let area = bloodline.types.Rect.new(0, 0, 1000, 800)
     let wm = WmState.new(area)
     let w1 = wm.add_window("term", "foot", .Tiled)
 
@@ -182,27 +182,27 @@ test "interactive super+LMB drag floats and moves tiled window, super+RMB resize
 }
 
 test "compositor events drive outputs, windows, and key actions" {
-    let area = bloodwm.types.Rect.new(0, 0, 1280, 720)
+    let area = bloodline.types.Rect.new(0, 0, 1280, 720)
     let wm = WmState.new(area)
 
-    let _ = wm.handle_event(bloodwm.types.CompositorEvent {
+    let _ = wm.handle_event(bloodline.types.CompositorEvent {
         kind: 3, id: 42, a: 0, b: 0, c: 0, d: 0,
     })
     assert wm.focused == .Some(42)
 
-    let cmd = wm.handle_event(bloodwm.types.CompositorEvent {
+    let cmd = wm.handle_event(bloodline.types.CompositorEvent {
         kind: 5, id: 0, a: 8, b: 0, c: 0, d: 0,
     })
     assert cmd == .CloseWindow(42)
 
-    let quit_cmd = wm.handle_event(bloodwm.types.CompositorEvent {
+    let quit_cmd = wm.handle_event(bloodline.types.CompositorEvent {
         kind: 5, id: 0, a: 13, b: 0, c: 0, d: 0,
     })
     assert quit_cmd == .Quit
 }
 
 test "dwindle BSP layout spirals splits along longer axis" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let _ = wm.dispatch(.SetLayout(.Dwindle))
     let w1 = wm.add_window("one", "foot", .Tiled)
@@ -221,7 +221,7 @@ test "dwindle BSP layout spirals splits along longer axis" {
 }
 
 test "directional focus and swap navigate spatial neighbors" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("left", "foot", .Tiled)
     let w2 = wm.add_window("right", "foot", .Tiled)
@@ -237,7 +237,7 @@ test "directional focus and swap navigate spatial neighbors" {
 }
 
 test "window rules auto-float, center, and pin matching apps" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w_pavu = wm.add_window("Volume Control", "pavucontrol", .Tiled)
     let w_pip = wm.add_window("Picture-in-Picture", "firefox", .Tiled)
@@ -259,7 +259,7 @@ test "window rules auto-float, center, and pin matching apps" {
 }
 
 test "special workspace scratchpad overlays active workspace" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("main", "foot", .Tiled)
     let w_scratch = wm.add_window("scratch", "foot", .Tiled)
@@ -276,7 +276,7 @@ test "special workspace scratchpad overlays active workspace" {
 }
 
 test "tabbed window groups merge neighbors and cycle active tab" {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
     let wm = WmState.new(area)
     let w1 = wm.add_window("tab1", "foot", .Tiled)
     let w2 = wm.add_window("tab2", "foot", .Tiled)
@@ -297,19 +297,19 @@ test "tabbed window groups merge neighbors and cycle active tab" {
 }
 
 test "resize submap resizes active window and resets on Escape" {
-    let area = bloodwm.types.Rect.new(0, 0, 1000, 800)
+    let area = bloodline.types.Rect.new(0, 0, 1000, 800)
     let wm = WmState.new(area)
     let _ = wm.add_window("float", "app", .Floating)
     let before_w = wm.placements()[0].rect.width
 
     let _ = wm.dispatch(.EnterResizeSubmap)
     assert wm.active_submap == "resize"
-    let _ = wm.handle_event(bloodwm.types.CompositorEvent {
+    let _ = wm.handle_event(bloodline.types.CompositorEvent {
         kind: 5, id: 0, a: 6, b: 0, c: 0, d: 0,
     })
     assert wm.placements()[0].rect.width == before_w + 40
 
-    let _ = wm.handle_event(bloodwm.types.CompositorEvent {
+    let _ = wm.handle_event(bloodline.types.CompositorEvent {
         kind: 5, id: 0, a: 13, b: 0, c: 0, d: 0,
     })
     assert wm.active_submap == ""

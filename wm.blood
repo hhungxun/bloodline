@@ -1,27 +1,27 @@
-namespace bloodwm.wm
+namespace bloodline.wm
 
 /// Core hybrid (tiling + floating) window manager state.
 /// Pure Blood — no C/Wayland calls here, so every state transition is deterministic and unit-testable.
 pub struct WmState {
-    pub output_area: bloodwm.types.Rect
+    pub output_area: bloodline.types.Rect
     pub active_workspace: u8
-    pub monitors: Vec<bloodwm.types.Monitor>
+    pub monitors: Vec<bloodline.types.Monitor>
     pub active_monitor: u64
     pub focused: Option<u64>
     pub next_window_id: u64
     pub next_group_id: u64
-    pub layout_cfg: bloodwm.types.LayoutConfig
-    pub windows: Vec<bloodwm.types.Window>
-    pub rules: Vec<bloodwm.types.WindowRule>
+    pub layout_cfg: bloodline.types.LayoutConfig
+    pub windows: Vec<bloodline.types.Window>
+    pub rules: Vec<bloodline.types.WindowRule>
     pub active_submap: str
     pub cursor_x: i32
     pub cursor_y: i32
-    pub drag: bloodwm.types.DragState
+    pub drag: bloodline.types.DragState
     pub focus_follows_mouse: bool
 }
 
-pub fn WmState.new(output_area: bloodwm.types.Rect) -> WmState {
-    let default_mon = bloodwm.types.Monitor {
+pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
+    let default_mon = bloodline.types.Monitor {
         id: 1,
         name: "default",
         area: output_area,
@@ -36,9 +36,9 @@ pub fn WmState.new(output_area: bloodwm.types.Rect) -> WmState {
         focused: .None,
         next_window_id: 1,
         next_group_id: 1,
-        layout_cfg: bloodwm.types.LayoutConfig { kind: .MasterStack },
+        layout_cfg: bloodline.types.LayoutConfig { kind: .MasterStack },
         windows: [],
-        rules: bloodwm.rules.default_rules(),
+        rules: bloodline.rules.default_rules(),
         active_submap: "",
         cursor_x: output_area.x + (output_area.width / 2).to_i32(),
         cursor_y: output_area.y + (output_area.height / 2).to_i32(),
@@ -48,7 +48,7 @@ pub fn WmState.new(output_area: bloodwm.types.Rect) -> WmState {
 }
 
 /// Register a custom window rule evaluated whenever a new window maps.
-pub fn WmState.add_rule(mut s: WmState, move rule: bloodwm.types.WindowRule) {
+pub fn WmState.add_rule(mut s: WmState, move rule: bloodline.types.WindowRule) {
     s.rules.push(move rule)
 }
 
@@ -57,7 +57,7 @@ pub fn WmState.upsert_monitor(
     mut s: WmState,
     id: u64,
     name: str,
-    area: bloodwm.types.Rect,
+    area: bloodline.types.Rect,
 ) -> bool {
     for m in mut s.monitors {
         if m.id == id {
@@ -72,7 +72,7 @@ pub fn WmState.upsert_monitor(
     }
 
     let ws = s.first_unused_workspace()
-    let mon = bloodwm.types.Monitor {
+    let mon = bloodline.types.Monitor {
         id,
         name: name.clone(),
         area,
@@ -92,7 +92,7 @@ pub fn WmState.upsert_monitor(
 
 /// Remove a monitor output and ensure active_monitor stays valid.
 pub fn WmState.remove_monitor(mut s: WmState, id: u64) -> bool {
-    let kept: Vec<bloodwm.types.Monitor> = []
+    let kept: Vec<bloodline.types.Monitor> = []
     let removed = false
     let existing = std.mem.take(mut s.monitors)
     for m in move existing {
@@ -127,7 +127,7 @@ pub fn WmState.add_window(
     mut s: WmState,
     title: str,
     app_id: str,
-    mode: bloodwm.types.WindowMode,
+    mode: bloodline.types.WindowMode,
 ) -> u64 {
     let id = s.next_window_id
     s.next_window_id += 1
@@ -141,8 +141,14 @@ pub fn WmState.add_window_with_id(
     id: u64,
     title: str,
     app_id: str,
-    mode: bloodwm.types.WindowMode,
+    mode: bloodline.types.WindowMode,
 ) {
+    // Idempotent registration: ignore duplicate live IDs
+    for existing in s.windows {
+        if existing.id == id {
+            return
+        }
+    }
     if id >= s.next_window_id {
         s.next_window_id = id + 1
     }
@@ -152,9 +158,9 @@ pub fn WmState.add_window_with_id(
     let float_h: u32 = if area.height > 200 { (area.height * 60) / 100 } else { area.height }
     let float_x = area.x + ((area.width - float_w) / 2).to_i32()
     let float_y = area.y + ((area.height - float_h) / 2).to_i32()
-    let default_float = bloodwm.types.Rect.new(float_x, float_y, float_w, float_h)
+    let default_float = bloodline.types.Rect.new(float_x, float_y, float_w, float_h)
 
-    let win = bloodwm.types.Window {
+    let win = bloodline.types.Window {
         id,
         title: title.clone(),
         app_id: app_id.clone(),
@@ -167,7 +173,7 @@ pub fn WmState.add_window_with_id(
         group_id: 0,
         group_active: true,
     }
-    bloodwm.rules.apply_all(s.rules, mut win, area)
+    bloodline.rules.apply_all(s.rules, mut win, area)
     let mapped_ws = win.workspace
     s.windows.push(move win)
     if mapped_ws == s.active_workspace {
@@ -178,7 +184,7 @@ pub fn WmState.add_window_with_id(
 
 /// Unmap / destroy a managed window and update focus & group state cleanly.
 pub fn WmState.remove_window(mut s: WmState, id: u64) -> bool {
-    let kept: Vec<bloodwm.types.Window> = []
+    let kept: Vec<bloodline.types.Window> = []
     let removed = false
     let removed_group: u64 = 0
     let was_group_active = false
@@ -229,7 +235,7 @@ pub fn WmState.remove_window(mut s: WmState, id: u64) -> bool {
 }
 
 /// Dispatch a WM action. Returns `Option.Some(window_id)` if the backend should close that window.
-pub fn WmState.dispatch(mut s: WmState, action: bloodwm.types.Action) -> Option<u64> {
+pub fn WmState.dispatch(mut s: WmState, action: bloodline.types.Action) -> Option<u64> {
     match s.dispatch_cmd(action) {
         .CloseWindow(id) => .Some(id)
         _ => .None
@@ -237,7 +243,7 @@ pub fn WmState.dispatch(mut s: WmState, action: bloodwm.types.Action) -> Option<
 }
 
 /// Dispatch a WM action and return a structured backend command.
-pub fn WmState.dispatch_cmd(mut s: WmState, action: bloodwm.types.Action) -> bloodwm.types.WmCommand {
+pub fn WmState.dispatch_cmd(mut s: WmState, action: bloodline.types.Action) -> bloodline.types.WmCommand {
     match action {
         .FocusNext => {
             s.cycle_focus(true)
@@ -355,12 +361,12 @@ pub fn WmState.dispatch_cmd(mut s: WmState, action: bloodwm.types.Action) -> blo
 }
 
 /// Process a low-level compositor event emitted by the Wayland/wlroots C bridge.
-pub fn WmState.handle_event(mut s: WmState, ev: bloodwm.types.CompositorEvent) -> bloodwm.types.WmCommand {
+pub fn WmState.handle_event(mut s: WmState, ev: bloodline.types.CompositorEvent) -> bloodline.types.WmCommand {
     match ev.kind {
         1 => {
             let w: u32 = if ev.c > 0 { ev.c.to_u32() } else { 1 }
             let h: u32 = if ev.d > 0 { ev.d.to_u32() } else { 1 }
-            let area = bloodwm.types.Rect.new(ev.a, ev.b, w, h)
+            let area = bloodline.types.Rect.new(ev.a, ev.b, w, h)
             let _ = s.upsert_monitor(ev.id, "output-${ev.id}", area)
             .None
         }
@@ -369,7 +375,7 @@ pub fn WmState.handle_event(mut s: WmState, ev: bloodwm.types.CompositorEvent) -
             .None
         }
         3 => {
-            let mode: bloodwm.types.WindowMode = if ev.a != 0 { .Floating } else { .Tiled }
+            let mode: bloodline.types.WindowMode = if ev.a != 0 { .Floating } else { .Tiled }
             s.add_window_with_id(ev.id, "window-${ev.id}", "wayland", mode)
             .None
         }
@@ -380,10 +386,16 @@ pub fn WmState.handle_event(mut s: WmState, ev: bloodwm.types.CompositorEvent) -
         5 => s.handle_key_action(ev.a, ev.b)
         6 => {
             s.handle_pointer_motion(ev.a, ev.b)
+            if ev.id > 0 && s.focus_follows_mouse && s.drag is .Idle {
+                s.focused = .Some(ev.id)
+            }
             .None
         }
         7 => {
-            let state: bloodwm.types.ButtonState = if ev.b != 0 { .Pressed } else { .Released }
+            let state: bloodline.types.ButtonState = if ev.b != 0 { .Pressed } else { .Released }
+            if ev.id > 0 && state is .Pressed {
+                s.focused = .Some(ev.id)
+            }
             s.handle_pointer_button(ev.a, state, ev.c != 0)
             .None
         }
@@ -401,7 +413,7 @@ pub fn WmState.handle_pointer_motion(mut s: WmState, x: i32, y: i32) {
         .Moving { window_id, start_x, start_y, orig_rect } => {
             let dx = x - start_x
             let dy = y - start_y
-            let next = bloodwm.types.Rect.new(
+            let next = bloodline.types.Rect.new(
                 orig_rect.x + dx,
                 orig_rect.y + dy,
                 orig_rect.width,
@@ -417,7 +429,7 @@ pub fn WmState.handle_pointer_motion(mut s: WmState, x: i32, y: i32) {
             let raw_h = orig_rect.height.to_i32() + dy
             let next_w: u32 = if raw_w > 120 { raw_w.to_u32() } else { 120 }
             let next_h: u32 = if raw_h > 80 { raw_h.to_u32() } else { 80 }
-            let next = bloodwm.types.Rect.new(orig_rect.x, orig_rect.y, next_w, next_h)
+            let next = bloodline.types.Rect.new(orig_rect.x, orig_rect.y, next_w, next_h)
             let _ = s.set_floating_rect(window_id, next)
             return
         }
@@ -444,7 +456,7 @@ pub fn WmState.handle_pointer_motion(mut s: WmState, x: i32, y: i32) {
 pub fn WmState.handle_pointer_button(
     mut s: WmState,
     button: i32,
-    state: bloodwm.types.ButtonState,
+    state: bloodline.types.ButtonState,
     mod_super: bool,
 ) {
     if state is .Released {
@@ -460,7 +472,7 @@ pub fn WmState.handle_pointer_button(
         return
     }
 
-    let orig_rect: Option<bloodwm.types.Rect> = .None
+    let orig_rect: Option<bloodline.types.Rect> = .None
     for w in mut s.windows {
         if w.id == wid {
             if w.mode is .Tiled {
@@ -493,7 +505,7 @@ pub fn WmState.handle_pointer_button(
 }
 
 /// Move or resize a floating window (no-op for tiled/fullscreen windows).
-pub fn WmState.set_floating_rect(mut s: WmState, id: u64, rect: bloodwm.types.Rect) -> bool {
+pub fn WmState.set_floating_rect(mut s: WmState, id: u64, rect: bloodline.types.Rect) -> bool {
     for w in mut s.windows {
         if w.id == id && w.mode is .Floating {
             w.floating_rect = rect
@@ -515,7 +527,7 @@ pub fn WmState.relayout(mut s: WmState) {
             }
         }
 
-        let rects = bloodwm.layout.compute(area, tiled_count, s.layout_cfg)
+        let rects = bloodline.layout.compute(area, tiled_count, s.layout_cfg)
         let idx: u64 = 0
         for w in mut s.windows {
             if w.workspace == ws && w.mode is .Tiled && is_group_visible(w) {
@@ -529,15 +541,15 @@ pub fn WmState.relayout(mut s: WmState) {
 }
 
 /// Produce ordered window placements for all visible workspaces across monitors (tiled -> floating -> fullscreen).
-pub fn WmState.placements(s: WmState) -> Vec<bloodwm.types.Placement> {
-    let out: Vec<bloodwm.types.Placement> = []
+pub fn WmState.placements(s: WmState) -> Vec<bloodline.types.Placement> {
+    let out: Vec<bloodline.types.Placement> = []
 
     for m in s.monitors {
         let ws = m.active_workspace
         // Layer 0: Tiled
         for w in s.windows {
             if w.workspace == ws && w.mode is .Tiled && is_group_visible(w) {
-                out.push(bloodwm.types.Placement {
+                out.push(bloodline.types.Placement {
                     window_id: w.id,
                     rect: w.tiled_rect,
                     layer: 0,
@@ -555,7 +567,7 @@ pub fn WmState.placements(s: WmState) -> Vec<bloodwm.types.Placement> {
             let is_pinned = w.pinned && w.workspace != ws && w.workspace != 0 && m.id == s.active_monitor
             let on_special = m.special_visible && w.workspace == 0
             if on_ws_float || is_pinned || on_special {
-                out.push(bloodwm.types.Placement {
+                out.push(bloodline.types.Placement {
                     window_id: w.id,
                     rect: w.floating_rect,
                     layer: 1,
@@ -567,7 +579,7 @@ pub fn WmState.placements(s: WmState) -> Vec<bloodwm.types.Placement> {
         // Layer 2: Fullscreen
         for w in s.windows {
             if w.workspace == ws && w.mode is .Fullscreen && is_group_visible(w) {
-                out.push(bloodwm.types.Placement {
+                out.push(bloodline.types.Placement {
                     window_id: w.id,
                     rect: m.area,
                     layer: 2,
@@ -592,11 +604,11 @@ pub fn WmState.window_at(s: WmState, x: i32, y: i32) -> Option<u64> {
     hit
 }
 
-priv fn is_group_visible(w: bloodwm.types.Window) -> bool {
+priv fn is_group_visible(w: bloodline.types.Window) -> bool {
     w.group_id == 0 || w.group_active
 }
 
-priv fn WmState.handle_key_action(mut s: WmState, code: i32, arg: i32) -> bloodwm.types.WmCommand {
+priv fn WmState.handle_key_action(mut s: WmState, code: i32, arg: i32) -> bloodline.types.WmCommand {
     if s.active_submap == "resize" {
         return match code {
             6 => s.dispatch_cmd(.ResizeActive(40, 0))
@@ -640,7 +652,7 @@ priv fn WmState.handle_key_action(mut s: WmState, code: i32, arg: i32) -> bloodw
         17 => s.dispatch_cmd(.ChangeGroupActive(arg == 0))
         18 => s.dispatch_cmd(.EnterResizeSubmap)
         19 => {
-            let next_layout: bloodwm.types.LayoutKind = match s.layout_cfg.kind {
+            let next_layout: bloodline.types.LayoutKind = match s.layout_cfg.kind {
                 .MasterStack => .Dwindle
                 .Dwindle => .Columns
                 .Columns => .Monocle
@@ -652,9 +664,9 @@ priv fn WmState.handle_key_action(mut s: WmState, code: i32, arg: i32) -> bloodw
     }
 }
 
-priv fn WmState.find_neighbor(s: WmState, origin_id: u64, dir: bloodwm.types.Direction) -> Option<u64> {
+priv fn WmState.find_neighbor(s: WmState, origin_id: u64, dir: bloodline.types.Direction) -> Option<u64> {
     let ps = s.placements()
-    let origin_rect: Option<bloodwm.types.Rect> = .None
+    let origin_rect: Option<bloodline.types.Rect> = .None
     for p in ps {
         if p.window_id == origin_id {
             origin_rect = .Some(p.rect)
@@ -698,14 +710,14 @@ priv fn WmState.find_neighbor(s: WmState, origin_id: u64, dir: bloodwm.types.Dir
     best_id
 }
 
-priv fn WmState.focus_dir(mut s: WmState, dir: bloodwm.types.Direction) {
+priv fn WmState.focus_dir(mut s: WmState, dir: bloodline.types.Direction) {
     let .Some(fid) = s.focused else { return }
     if s.find_neighbor(fid, dir) is .Some(target) {
         s.focused = .Some(target)
     }
 }
 
-priv fn WmState.swap_dir(mut s: WmState, dir: bloodwm.types.Direction) {
+priv fn WmState.swap_dir(mut s: WmState, dir: bloodline.types.Direction) {
     let .Some(fid) = s.focused else { return }
     let .Some(tid) = s.find_neighbor(fid, dir) else { return }
 
@@ -726,9 +738,9 @@ priv fn WmState.swap_dir(mut s: WmState, dir: bloodwm.types.Direction) {
     }
 
     let existing = std.mem.take(mut s.windows)
-    let win_a: Option<bloodwm.types.Window> = .None
-    let win_b: Option<bloodwm.types.Window> = .None
-    let temp: Vec<Option<bloodwm.types.Window>> = []
+    let win_a: Option<bloodline.types.Window> = .None
+    let win_b: Option<bloodline.types.Window> = .None
+    let temp: Vec<Option<bloodline.types.Window>> = []
     let i: u64 = 0
     for w in move existing {
         if i == a {
@@ -743,7 +755,7 @@ priv fn WmState.swap_dir(mut s: WmState, dir: bloodwm.types.Direction) {
         i += 1
     }
 
-    let rebuilt: Vec<bloodwm.types.Window> = []
+    let rebuilt: Vec<bloodline.types.Window> = []
     let j: u64 = 0
     for slot in move temp {
         if j == a {
@@ -773,7 +785,7 @@ priv fn WmState.resize_active(mut s: WmState, dx: i32, dy: i32) {
             let nh = w.floating_rect.height.to_i32() + dy
             let clamped_w: u32 = if nw > 120 { nw.to_u32() } else { 120 }
             let clamped_h: u32 = if nh > 80 { nh.to_u32() } else { 80 }
-            w.floating_rect = bloodwm.types.Rect.new(
+            w.floating_rect = bloodline.types.Rect.new(
                 w.floating_rect.x,
                 w.floating_rect.y,
                 clamped_w,
@@ -869,14 +881,18 @@ priv fn WmState.toggle_group(mut s: WmState) {
     s.relayout()
 }
 
-priv fn WmState.move_into_group(mut s: WmState, dir: bloodwm.types.Direction) {
+priv fn WmState.move_into_group(mut s: WmState, dir: bloodline.types.Direction) {
     let .Some(fid) = s.focused else { return }
     let .Some(tid) = s.find_neighbor(fid, dir) else { return }
 
     let target_gid: u64 = 0
+    let old_gid: u64 = 0
     for w in s.windows {
         if w.id == tid {
             target_gid = w.group_id
+        }
+        if w.id == fid {
+            old_gid = w.group_id
         }
     }
     if target_gid == 0 {
@@ -896,6 +912,16 @@ priv fn WmState.move_into_group(mut s: WmState, dir: bloodwm.types.Direction) {
         if w.id == fid {
             w.group_id = target_gid
             w.group_active = true
+        }
+    }
+    // Repair previous group if fid left one behind
+    if old_gid > 0 && old_gid != target_gid {
+        let activated = false
+        for w in mut s.windows {
+            if w.group_id == old_gid && !activated {
+                w.group_active = true
+                activated = true
+            }
         }
     }
     s.relayout()
@@ -986,7 +1012,7 @@ priv fn WmState.cycle_monitor(mut s: WmState) {
     s.focused = s.first_on_workspace(s.active_workspace)
 }
 
-priv fn WmState.active_monitor_area(s: WmState) -> bloodwm.types.Rect {
+priv fn WmState.active_monitor_area(s: WmState) -> bloodline.types.Rect {
     for m in s.monitors {
         if m.id == s.active_monitor {
             return m.area
@@ -1064,7 +1090,7 @@ priv fn WmState.cycle_focus(mut s: WmState, forward: bool) {
     s.focused = .Some(ids[next_idx])
 }
 
-priv fn WmState.toggle_focused_mode(mut s: WmState, target: bloodwm.types.WindowMode) {
+priv fn WmState.toggle_focused_mode(mut s: WmState, target: bloodline.types.WindowMode) {
     let .Some(fid) = s.focused else { return }
     for w in mut s.windows {
         if w.id == fid {
@@ -1091,8 +1117,8 @@ priv fn WmState.promote_focused_to_master(mut s: WmState) {
         return
     }
 
-    let reordered: Vec<bloodwm.types.Window> = []
-    let promoted: Option<bloodwm.types.Window> = .None
+    let reordered: Vec<bloodline.types.Window> = []
+    let promoted: Option<bloodline.types.Window> = .None
     let existing = std.mem.take(mut s.windows)
     for w in move existing {
         if w.id == fid {
@@ -1102,7 +1128,7 @@ priv fn WmState.promote_focused_to_master(mut s: WmState) {
         }
     }
 
-    let final_list: Vec<bloodwm.types.Window> = []
+    let final_list: Vec<bloodline.types.Window> = []
     if promoted is .Some(p) {
         final_list.push(move p)
     }

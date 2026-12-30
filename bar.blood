@@ -1,0 +1,93 @@
+namespace bloodline.bar
+
+/// Extract a non-negative integer field value from a flat JSON object (`"key":123`).
+priv fn extract_json_u64(json: str, key: str, fallback: u64) -> u64 {
+    let needle = "\"${key}\":"
+    let pos_opt: Option<u64> = try { .Some(json.find(needle)?) } catch { std.NotFound { .. } => .None }
+    let .Some(pos) = pos_opt else { return fallback }
+    let idx = pos + needle.len()
+    let acc: u64 = 0
+    let digits: u64 = 0
+    while idx < json.len() && digits < 9 {
+        let b = json.byte(idx)
+        if b >= 48 && b <= 57 {
+            acc = acc * 10 + (b - 48).to_u64()
+            digits += 1
+            idx += 1
+        } else {
+            break
+        }
+    }
+    if digits > 0 { acc } else { fallback }
+}
+
+/// Extract a flat string field value from a JSON object (`"key":"val"`).
+priv fn extract_json_str(json: str, key: str) -> str {
+    let needle = "\"${key}\":\""
+    let pos_opt: Option<u64> = try { .Some(json.find(needle)?) } catch { std.NotFound { .. } => .None }
+    let .Some(pos) = pos_opt else { return "" }
+    let start = pos + needle.len()
+    let idx = start
+    while idx < json.len() {
+        if json.byte(idx) == 34 {
+            return json[start..idx].clone()
+        }
+        idx += 1
+    }
+    ""
+}
+
+/// Render the Obsidian & Crimson status strip for `bloodline-bar`.
+pub fn render_status_strip(active_ws: u8, submap: str, win_count: u64, trace_note: str) -> str {
+    let t = bloodline.theme.obsidian_crimson()
+    let bg = bloodline.theme.ansi_bg(t.surface_base)
+    let crimson_bg = bloodline.theme.ansi_bg(t.focus_solid)
+    let dark_fg = bloodline.theme.ansi_fg(t.surface_base)
+    let fg = bloodline.theme.ansi_fg(t.text_primary)
+    let muted = bloodline.theme.ansi_fg(t.text_secondary)
+    let urgent = bloodline.theme.ansi_fg(t.urgent)
+    let bold = bloodline.theme.ansi_bold()
+    let reset = bloodline.theme.ansi_reset()
+
+    let out = "${bg}${crimson_bg}${dark_fg}${bold} b ${reset}${bg} "
+    let max_ws: u8 = if active_ws > 9 { active_ws } else { 9 }
+    for ws in 1..(max_ws.to_u64() + 1) {
+        let n = ws.to_u8()
+        if n == active_ws {
+            out.push("${crimson_bg}${dark_fg}${bold} ${n} ${reset}${bg}")
+        } else {
+            out.push("${muted} ${n} ")
+        }
+    }
+    if !submap.is_empty() {
+        out.push(" ${urgent}[${submap}]${reset}${bg}")
+    }
+    out.push(" ${fg}| ${win_count} win${reset}${bg} ${muted}| ${trace_note} ${reset}\n")
+    out
+}
+
+/// `bloodline-bar` — Blood-native Obsidian & Crimson status bar & trace strip.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "--offline" {
+            std.sys.Stdio.write_out(render_status_strip(1, "", 3, "Focus leaves a trace."))?
+            return
+        }
+
+        provide { bloodline.ffi.WaylandBackend } {
+            let resp: Vec<u8> = []
+            for _ in 0..4096 { resp.push(0) }
+            let n = bloodline.ffi.WaylandBackend.ipc_client_send("workspaces --json", mut resp.view_of_mut())
+            if n > 0 {
+                let raw = std.text.from_utf8_lossy(resp[0..n.to_u64()]).trim()
+                let ws = extract_json_u64(raw, "active_workspace", 1).to_u8()
+                let wins = extract_json_u64(raw, "total_windows", 0)
+                let sub = extract_json_str(raw, "submap")
+                std.sys.Stdio.write_out(render_status_strip(ws, sub, wins, "Focus leaves a trace."))?
+            } else {
+                std.sys.Stdio.write_out(render_status_strip(1, "offline", 0, "no compositor socket"))?
+            }
+        }
+    }
+}

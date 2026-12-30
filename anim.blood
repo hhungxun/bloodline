@@ -1,0 +1,197 @@
+namespace bloodline.anim
+
+/// Cubic Bézier curve with endpoints (0, 0) and (1, 1).
+@derive(Copy, Show)
+pub struct Bezier {
+    pub x1: f64
+    pub y1: f64
+    pub x2: f64
+    pub y2: f64
+}
+
+/// Pulse curves from `BRAND.md`.
+pub fn curve_focus() -> Bezier { Bezier { x1: 0.16, y1: 1.0, x2: 0.30, y2: 1.0 } }
+pub fn curve_tile() -> Bezier { Bezier { x1: 0.22, y1: 1.0, x2: 0.36, y2: 1.0 } }
+pub fn curve_overview() -> Bezier { Bezier { x1: 0.33, y1: 0.0, x2: 0.20, y2: 1.0 } }
+pub fn curve_hud() -> Bezier { Bezier { x1: 0.20, y1: 0.0, x2: 0.0, y2: 1.0 } }
+
+/// Evaluate cubic Bézier y(t) for normalized progress `t` in [0.0, 1.0].
+pub fn Bezier.sample(b: Bezier, t: f64) -> f64 {
+    if t <= 0.0 { return 0.0 }
+    if t >= 1.0 { return 1.0 }
+    let u = 1.0 - t
+    let tt = t * t
+    let uu = u * u
+    (3.0 * uu * t * b.y1) + (3.0 * u * tt * b.y2) + (tt * t)
+}
+
+/// Interpolate linearly between two `Rect`s at progress `p` in [0.0, 1.0].
+pub fn lerp_rect(from: bloodline.types.Rect, to: bloodline.types.Rect, p: f64) -> bloodline.types.Rect {
+    let clamped = if p < 0.0 { 0.0 } else if p > 1.0 { 1.0 } else { p }
+    let x = from.x.to_f64() + (to.x - from.x).to_f64() * clamped
+    let y = from.y.to_f64() + (to.y - from.y).to_f64() * clamped
+    let w = from.width.to_f64() + (to.width.to_i32() - from.width.to_i32()).to_f64() * clamped
+    let h = from.height.to_f64() + (to.height.to_i32() - from.height.to_i32()).to_f64() * clamped
+    let wi: i32 = if w < 1.0 { 1 } else { w.to_i32() }
+    let hi: i32 = if h < 1.0 { 1 } else { h.to_i32() }
+    bloodline.types.Rect.new(x.to_i32(), y.to_i32(), wi.to_u32(), hi.to_u32())
+}
+
+/// Active geometry transition for a single window.
+@derive(Show)
+pub struct RectTransition {
+    pub window_id: u64
+    pub from: bloodline.types.Rect
+    pub to: bloodline.types.Rect
+    pub start_ms: u64
+    pub duration_ms: u64
+    pub curve: Bezier
+}
+
+pub fn RectTransition.sample(tr: RectTransition, now_ms: u64) -> bloodline.types.Rect {
+    if tr.duration_ms == 0 || now_ms >= tr.start_ms + tr.duration_ms {
+        return tr.to
+    }
+    if now_ms <= tr.start_ms {
+        return tr.from
+    }
+    let elapsed = (now_ms - tr.start_ms).to_f64()
+    let raw_t = elapsed / tr.duration_ms.to_f64()
+    let eased = tr.curve.sample(raw_t)
+    lerp_rect(tr.from, tr.to, eased)
+}
+
+pub fn RectTransition.is_done(tr: RectTransition, now_ms: u64) -> bool {
+    tr.duration_ms == 0 || now_ms >= tr.start_ms + tr.duration_ms
+}
+
+/// Pure Blood animation engine — deterministic on injected `now_ms`, supports retargeting and reduced motion.
+pub struct Animator {
+    pub transitions: Vec<RectTransition>
+    pub focus_pulse_window: Option<u64>
+    pub focus_pulse_start_ms: u64
+    pub reduced_motion: bool
+}
+
+pub fn Animator.new(reduced_motion: bool) -> Animator {
+    Animator {
+        transitions: [],
+        focus_pulse_window: .None,
+        focus_pulse_start_ms: 0,
+        reduced_motion,
+    }
+}
+
+/// Retarget or start a smooth geometry transition for `window_id`.
+pub fn Animator.set_target(
+    mut a: Animator,
+    window_id: u64,
+    target: bloodline.types.Rect,
+    now_ms: u64,
+) {
+    if a.reduced_motion {
+        a.remove(window_id)
+        return
+    }
+    for tr in mut a.transitions {
+        if tr.window_id == window_id {
+            if tr.to == target {
+                return
+            }
+            let cur = tr.sample(now_ms)
+            tr.from = cur
+            tr.to = target
+            tr.start_ms = now_ms
+            tr.duration_ms = 160
+            tr.curve = curve_tile()
+            return
+        }
+    }
+    a.transitions.push(RectTransition {
+        window_id,
+        from: target,
+        to: target,
+        start_ms: now_ms,
+        duration_ms: 0,
+        curve: curve_tile(),
+    })
+}
+
+/// Trigger the one-shot 140ms crimson focus Pulse.
+pub fn Animator.trigger_focus_pulse(mut a: Animator, window_id: u64, now_ms: u64) {
+    if a.reduced_motion {
+        a.focus_pulse_window = .None
+        return
+    }
+    a.focus_pulse_window = .Some(window_id)
+    a.focus_pulse_start_ms = now_ms
+}
+
+/// Sample normalized focus pulse intensity in [0.0, 1.0] (0.0 when finished).
+pub fn Animator.focus_pulse_progress(a: Animator, window_id: u64, now_ms: u64) -> f64 {
+    let .Some(wid) = a.focus_pulse_window else { return 0.0 }
+    if wid != window_id || a.reduced_motion {
+        return 0.0
+    }
+    if now_ms < a.focus_pulse_start_ms || now_ms >= a.focus_pulse_start_ms + 140 {
+        return 0.0
+    }
+    let t = (now_ms - a.focus_pulse_start_ms).to_f64() / 140.0
+    curve_focus().sample(t)
+}
+
+/// Returns true only when an animation is actively changing (zero redraws at rest).
+pub fn Animator.has_active(a: Animator, now_ms: u64) -> bool {
+    if a.reduced_motion {
+        return false
+    }
+    if a.focus_pulse_window is .Some(_) && now_ms < a.focus_pulse_start_ms + 140 {
+        return true
+    }
+    for tr in a.transitions {
+        if !tr.is_done(now_ms) {
+            return true
+        }
+    }
+    false
+}
+
+/// Remove a destroyed window from the animator.
+pub fn Animator.remove(mut a: Animator, window_id: u64) {
+    let kept: Vec<RectTransition> = []
+    let existing = std.mem.take(mut a.transitions)
+    for tr in move existing {
+        if tr.window_id != window_id {
+            kept.push(move tr)
+        }
+    }
+    a.transitions = kept
+    if a.focus_pulse_window is .Some(wid) && wid == window_id {
+        a.focus_pulse_window = .None
+    }
+}
+
+/// Sample animated placements for all visible windows at `now_ms`.
+pub fn Animator.apply_to_placements(
+    mut a: Animator,
+    placements: Vec<bloodline.types.Placement>,
+    now_ms: u64,
+) -> Vec<bloodline.types.Placement> {
+    let out: Vec<bloodline.types.Placement> = []
+    for p in placements {
+        a.set_target(p.window_id, p.rect, now_ms)
+        let sampled = p.rect
+        for tr in a.transitions {
+            if tr.window_id == p.window_id {
+                sampled = tr.sample(now_ms)
+            }
+        }
+        out.push(bloodline.types.Placement {
+            window_id: p.window_id,
+            rect: sampled,
+            layer: p.layer,
+            focused: p.focused,
+        })
+    }
+    out
+}

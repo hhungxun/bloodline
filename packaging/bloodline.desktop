@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=bloodline
+Comment=Obsidian & Crimson hybrid Wayland compositor written in Blood
+Exec=bloodline
+Type=Application
+DesktopNames=bloodline

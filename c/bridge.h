@@ -1,27 +1,27 @@
-#ifndef BLOODWM_BRIDGE_H
-#define BLOODWM_BRIDGE_H
+#ifndef BLOODLINE_BRIDGE_H
+#define BLOODLINE_BRIDGE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-// Mirrors `bloodwm.types.Rect` (@repr(C))
+// Mirrors `bloodline.types.Rect` (@repr(C))
 typedef struct {
     int32_t x;
     int32_t y;
     uint32_t width;
     uint32_t height;
-} bloodwm_rect_t;
+} bloodline_rect_t;
 
-// Mirrors `bloodwm.types.Placement` (@repr(C))
+// Mirrors `bloodline.types.Placement` (@repr(C))
 typedef struct {
     uint64_t window_id;
-    bloodwm_rect_t rect;
+    bloodline_rect_t rect;
     uint8_t layer; // 0 = tiled, 1 = floating, 2 = fullscreen
     bool focused;
-} bloodwm_placement_t;
+} bloodline_placement_t;
 
-// Mirrors `bloodwm.types.CompositorEvent` (@repr(C))
+// Mirrors `bloodline.types.CompositorEvent` (@repr(C))
 typedef struct {
     uint32_t kind;
     uint64_t id;
@@ -29,20 +29,48 @@ typedef struct {
     int32_t b;
     int32_t c;
     int32_t d;
-} bloodwm_event_t;
+} bloodline_event_t;
 
-typedef struct bloodwm_backend bloodwm_backend_t;
+typedef struct bloodline_backend bloodline_backend_t;
 
-// Lifecycle & event loop entry points for the Wayland/wlroots compositor shim.
-bloodwm_backend_t *bloodwm_backend_create(void);
-int32_t bloodwm_backend_poll_event(bloodwm_backend_t *backend, bloodwm_event_t *out_event, int32_t timeout_ms);
-int32_t bloodwm_backend_apply_placements(
-    bloodwm_backend_t *backend,
-    const bloodwm_placement_t *placements,
+// Compositor lifecycle & event loop
+bloodline_backend_t *bloodline_backend_create(void);
+int32_t bloodline_backend_poll_event(bloodline_backend_t *backend, bloodline_event_t *out_event, int32_t timeout_ms);
+int32_t bloodline_backend_apply_placements(
+    bloodline_backend_t *backend,
+    const bloodline_placement_t *placements,
     size_t count
 );
-int32_t bloodwm_backend_close_window(bloodwm_backend_t *backend, uint64_t window_id);
-int32_t bloodwm_backend_spawn_terminal(void);
-void bloodwm_backend_destroy(bloodwm_backend_t *backend);
+int32_t bloodline_backend_get_window_app_id(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint8_t *buf,
+    size_t cap
+);
+int32_t bloodline_backend_get_window_title(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint8_t *buf,
+    size_t cap
+);
+int32_t bloodline_backend_close_window(bloodline_backend_t *backend, uint64_t window_id);
+int32_t bloodline_backend_spawn_cmd(const uint8_t *cmd, size_t len);
+int32_t bloodline_backend_spawn_terminal(void);
+void bloodline_backend_destroy(bloodline_backend_t *backend);
+
+// Unix domain socket IPC (server side inside compositor + client side for blctl/bar)
+int32_t bloodline_ipc_poll_request(
+    bloodline_backend_t *backend,
+    uint8_t *out_buf,
+    size_t cap,
+    int32_t *out_client_fd
+);
+int32_t bloodline_ipc_reply(int32_t client_fd, const uint8_t *data, size_t len);
+int32_t bloodline_ipc_client_send(
+    const uint8_t *req,
+    size_t req_len,
+    uint8_t *resp_buf,
+    size_t resp_cap
+);
 
 #endif

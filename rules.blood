@@ -1,9 +1,9 @@
-namespace bloodwm.rules
+namespace bloodline.rules
 
 /// Default Hyprland-like window rules for common Linux desktop dialogs.
-pub fn default_rules() -> Vec<bloodwm.types.WindowRule> {
+pub fn default_rules() -> Vec<bloodline.types.WindowRule> {
     [
-        bloodwm.types.WindowRule {
+        bloodline.types.WindowRule {
             match_app_id: .Some("pavucontrol"),
             match_title: .None,
             force_mode: .Some(.Floating),
@@ -13,7 +13,7 @@ pub fn default_rules() -> Vec<bloodwm.types.WindowRule> {
             center: true,
             pin: false,
         },
-        bloodwm.types.WindowRule {
+        bloodline.types.WindowRule {
             match_app_id: .Some("nm-connection-editor"),
             match_title: .None,
             force_mode: .Some(.Floating),
@@ -23,7 +23,7 @@ pub fn default_rules() -> Vec<bloodwm.types.WindowRule> {
             center: true,
             pin: false,
         },
-        bloodwm.types.WindowRule {
+        bloodline.types.WindowRule {
             match_app_id: .None,
             match_title: .Some("Picture-in-Picture"),
             force_mode: .Some(.Floating),
@@ -37,7 +37,7 @@ pub fn default_rules() -> Vec<bloodwm.types.WindowRule> {
 }
 
 /// Returns true if `rule` matches the window's `app_id` and `title` (case-sensitive substring match).
-pub fn matches(rule: bloodwm.types.WindowRule, app_id: str, title: str) -> bool {
+pub fn matches(rule: bloodline.types.WindowRule, app_id: str, title: str) -> bool {
     if rule.match_app_id is .Some(pat) {
         if !app_id.contains(pat) {
             return false
@@ -53,9 +53,9 @@ pub fn matches(rule: bloodwm.types.WindowRule, app_id: str, title: str) -> bool 
 
 /// Apply all matching rules in order to a newly mapped window.
 pub fn apply_all(
-    rules: Vec<bloodwm.types.WindowRule>,
-    mut win: bloodwm.types.Window,
-    monitor_area: bloodwm.types.Rect,
+    rules: Vec<bloodline.types.WindowRule>,
+    mut win: bloodline.types.Window,
+    monitor_area: bloodline.types.Rect,
 ) {
     for r in rules {
         if matches(r, win.app_id, win.title) {
@@ -68,7 +68,7 @@ pub fn apply_all(
             if r.float_width > 0 || r.float_height > 0 {
                 let w = if r.float_width > 0 { r.float_width } else { win.floating_rect.width }
                 let h = if r.float_height > 0 { r.float_height } else { win.floating_rect.height }
-                win.floating_rect = bloodwm.types.Rect.new(
+                win.floating_rect = bloodline.types.Rect.new(
                     win.floating_rect.x,
                     win.floating_rect.y,
                     w,
@@ -88,7 +88,7 @@ pub fn apply_all(
                 } else {
                     monitor_area.y
                 }
-                win.floating_rect = bloodwm.types.Rect.new(cx, cy, w, h)
+                win.floating_rect = bloodline.types.Rect.new(cx, cy, w, h)
             }
             if r.pin {
                 win.pinned = true

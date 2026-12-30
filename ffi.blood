@@ -1,24 +1,43 @@
-namespace bloodwm.ffi
+namespace bloodline.ffi
 
-/// Opaque handle to the C Wayland/wlroots compositor instance (`bloodwm_backend_t*`).
+/// Opaque handle to the C Wayland/wlroots compositor instance (`bloodline_backend_t*`).
 @repr(transparent) @derive(Copy)
 pub struct BackendHandle {
     priv raw: u64
 }
 
-/// Effect-tracked C FFI boundary to `c/bridge.c` (wlroots-0.20 + wayland-server).
+/// Effect-tracked C FFI boundary to `c/bridge.c` (wlroots-0.20 + wayland-server + Unix IPC).
 pub extern service WaylandBackend {
-    fn create() -> Option<BackendHandle> = "bloodwm_backend_create"
+    fn create() -> Option<BackendHandle> = "bloodline_backend_create"
     fn poll_event(
         backend: BackendHandle,
-        mut out_event: bloodwm.types.CompositorEvent,
+        mut out_event: bloodline.types.CompositorEvent,
         timeout_ms: i32,
-    ) -> i32 = "bloodwm_backend_poll_event"
+    ) -> i32 = "bloodline_backend_poll_event"
     fn apply_placements(
         backend: BackendHandle,
-        placements: [bloodwm.types.Placement],
-    ) -> i32 = "bloodwm_backend_apply_placements"
-    fn close_window(backend: BackendHandle, window_id: u64) -> i32 = "bloodwm_backend_close_window"
-    fn spawn_terminal() -> i32 = "bloodwm_backend_spawn_terminal"
-    fn destroy(backend: BackendHandle) = "bloodwm_backend_destroy"
+        placements: [bloodline.types.Placement],
+    ) -> i32 = "bloodline_backend_apply_placements"
+    fn get_window_app_id(
+        backend: BackendHandle,
+        window_id: u64,
+        mut buf: [u8],
+    ) -> i32 = "bloodline_backend_get_window_app_id"
+    fn get_window_title(
+        backend: BackendHandle,
+        window_id: u64,
+        mut buf: [u8],
+    ) -> i32 = "bloodline_backend_get_window_title"
+    fn close_window(backend: BackendHandle, window_id: u64) -> i32 = "bloodline_backend_close_window"
+    fn spawn_cmd(cmd: [u8]) -> i32 = "bloodline_backend_spawn_cmd"
+    fn spawn_terminal() -> i32 = "bloodline_backend_spawn_terminal"
+    fn destroy(backend: BackendHandle) = "bloodline_backend_destroy"
+
+    fn ipc_poll_request(
+        backend: BackendHandle,
+        mut out_buf: [u8],
+        mut out_client_fd: i32,
+    ) -> i32 = "bloodline_ipc_poll_request"
+    fn ipc_reply(client_fd: i32, data: [u8]) -> i32 = "bloodline_ipc_reply"
+    fn ipc_client_send(req: [u8], mut resp_buf: [u8]) -> i32 = "bloodline_ipc_client_send"
 }

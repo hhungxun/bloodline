@@ -1,7 +1,7 @@
-namespace bloodwm.types
+namespace bloodline.types
 
 /// Screen-space rectangle in logical pixels.
-/// `@repr(C)` keeps the layout identical to `bloodwm_rect_t` in `c/bridge.h`.
+/// `@repr(C)` keeps the layout identical to `bloodline_rect_t` in `c/bridge.h`.
 @repr(C) @derive(Copy, Eq, Show)
 pub struct Rect {
     pub x: i32
@@ -84,7 +84,7 @@ pub enum WmCommand {
 }
 
 /// Flat `@repr(C)` event emitted by `c/bridge.c` into Blood.
-/// Mirrors `bloodwm_event_t` in `c/bridge.h`.
+/// Mirrors `bloodline_event_t` in `c/bridge.h`.
 ///
 /// `kind`:
 /// - 0 = None

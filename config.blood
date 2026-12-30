@@ -1,0 +1,236 @@
+namespace bloodline.config
+
+/// Typed configuration parsed from `bloodline.conf`.
+@derive(Eq, Show)
+pub struct BloodlineConfig {
+    pub layout: bloodline.types.LayoutConfig
+    pub focus_follows_mouse: bool
+    pub reduced_motion: bool
+    pub high_contrast: bool
+    pub rules: Vec<bloodline.types.WindowRule>
+    pub exec_once: Vec<str>
+}
+
+pub fn BloodlineConfig.defaults() -> BloodlineConfig {
+    BloodlineConfig {
+        layout: bloodline.types.LayoutConfig {
+            kind: .Dwindle,
+            master_percent: 55,
+            master_count: 1,
+            outer_gap: 8,
+            inner_gap: 8,
+        },
+        focus_follows_mouse: true,
+        reduced_motion: false,
+        high_contrast: false,
+        rules: bloodline.rules.default_rules(),
+        exec_once: [],
+    }
+}
+
+/// Validation result: on error, callers retain the previous running configuration.
+@derive(Eq, Show)
+pub struct ParseResult {
+    pub ok: bool
+    pub config: BloodlineConfig
+    pub errors: Vec<str>
+}
+
+/// Parse `bloodline.conf` text into a typed `BloodlineConfig` with line-numbered diagnostics.
+pub fn parse(text: str) -> ParseResult {
+    let cfg = BloodlineConfig.defaults()
+    let errors: Vec<str> = []
+    let line_no: u64 = 0
+
+    for raw_line in text.lines() {
+        line_no += 1
+        let line = raw_line.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let eq_opt: Option<u64> = try { .Some(line.find("=")?) } catch { std.NotFound { .. } => .None }
+        let .Some(eq_pos) = eq_opt else {
+            errors.push("line ${line_no}: expected 'key = value'")
+            continue
+        }
+        let key = line[0..eq_pos].trim()
+        let val = line[(eq_pos + 1)..line.len()].trim()
+
+        if key == "layout" {
+            if val == "dwindle" {
+                cfg.layout.kind = .Dwindle
+            } else if val == "master" || val == "masterstack" {
+                cfg.layout.kind = .MasterStack
+            } else if val == "columns" {
+                cfg.layout.kind = .Columns
+            } else if val == "monocle" {
+                cfg.layout.kind = .Monocle
+            } else {
+                errors.push("line ${line_no}: unknown layout '${val}' (use dwindle, master, columns, or monocle)")
+            }
+        } else if key == "master_percent" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v >= 10 && v <= 90 {
+                        cfg.layout.master_percent = v
+                    } else {
+                        errors.push("line ${line_no}: master_percent must be in 10..=90")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for master_percent")
+            }
+        } else if key == "outer_gap" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 256 {
+                        cfg.layout.outer_gap = v
+                    } else {
+                        errors.push("line ${line_no}: outer_gap must be <= 256")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for outer_gap")
+            }
+        } else if key == "inner_gap" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 256 {
+                        cfg.layout.inner_gap = v
+                    } else {
+                        errors.push("line ${line_no}: inner_gap must be <= 256")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for inner_gap")
+            }
+        } else if key == "focus_follows_mouse" {
+            match parse_bool(val) {
+                .Some(b) => cfg.focus_follows_mouse = b
+                .None => errors.push("line ${line_no}: expected true/false for focus_follows_mouse")
+            }
+        } else if key == "reduced_motion" {
+            match parse_bool(val) {
+                .Some(b) => cfg.reduced_motion = b
+                .None => errors.push("line ${line_no}: expected true/false for reduced_motion")
+            }
+        } else if key == "high_contrast" {
+            match parse_bool(val) {
+                .Some(b) => cfg.high_contrast = b
+                .None => errors.push("line ${line_no}: expected true/false for high_contrast")
+            }
+        } else if key == "exec-once" {
+            if !val.is_empty() {
+                cfg.exec_once.push(val.clone())
+            }
+        } else if key == "rule" {
+            match parse_rule(val) {
+                .Some(r) => cfg.rules.push(move r)
+                .None => errors.push("line ${line_no}: invalid rule syntax '${val}'")
+            }
+        } else {
+            errors.push("line ${line_no}: unknown key '${key}'")
+        }
+    }
+
+    ParseResult {
+        ok: errors.is_empty(),
+        config: move cfg,
+        errors: move errors,
+    }
+}
+
+/// Apply a validated configuration generation to `WmState` without dropping windows.
+pub fn apply_to_state(cfg: BloodlineConfig, mut wm: bloodline.wm.WmState) {
+    wm.layout_cfg = cfg.layout
+    wm.focus_follows_mouse = cfg.focus_follows_mouse
+    let next_rules: Vec<bloodline.types.WindowRule> = []
+    for r in cfg.rules {
+        next_rules.push(bloodline.types.WindowRule {
+            match_app_id: match r.match_app_id {
+                .Some(s) => .Some(s.clone())
+                .None => .None
+            },
+            match_title: match r.match_title {
+                .Some(s) => .Some(s.clone())
+                .None => .None
+            },
+            force_mode: r.force_mode,
+            workspace: r.workspace,
+            float_width: r.float_width,
+            float_height: r.float_height,
+            center: r.center,
+            pin: r.pin,
+        })
+    }
+    wm.rules = next_rules
+    wm.relayout()
+}
+
+priv fn parse_bool(s: str) -> Option<bool> {
+    if s == "true" || s == "1" || s == "yes" {
+        .Some(true)
+    } else if s == "false" || s == "0" || s == "no" {
+        .Some(false)
+    } else {
+        .None
+    }
+}
+
+priv fn parse_u32(s: str) -> Option<u32> {
+    if s.is_empty() || s.len() > 7 {
+        return .None
+    }
+    let acc: u32 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 48 || b > 57 {
+            return .None
+        }
+        acc = acc * 10 + (b - 48).to_u32()
+    }
+    .Some(acc)
+}
+
+/// Rule syntax: `app_id:<pat>|float|center|pin|ws:<n>` or `title:<pat>|...`
+priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
+    let rule = bloodline.types.WindowRule {
+        match_app_id: .None,
+        match_title: .None,
+        force_mode: .None,
+        workspace: .None,
+        float_width: 0,
+        float_height: 0,
+        center: false,
+        pin: false,
+    }
+    let has_matcher = false
+    for part in val.split("|") {
+        let p = part.trim()
+        if p.starts_with("app_id:") {
+            rule.match_app_id = .Some(p[7..p.len()].clone())
+            has_matcher = true
+        } else if p.starts_with("title:") {
+            rule.match_title = .Some(p[6..p.len()].clone())
+            has_matcher = true
+        } else if p == "float" {
+            rule.force_mode = .Some(.Floating)
+        } else if p == "tile" {
+            rule.force_mode = .Some(.Tiled)
+        } else if p == "fullscreen" {
+            rule.force_mode = .Some(.Fullscreen)
+        } else if p == "center" {
+            rule.center = true
+        } else if p == "pin" {
+            rule.pin = true
+        } else if p.starts_with("ws:") {
+            if parse_u32(p[3..p.len()]) is .Some(ws) {
+                if ws <= 99 {
+                    rule.workspace = .Some(ws.to_u8())
+                }
+            }
+        }
+    }
+    if has_matcher {
+        .Some(move rule)
+    } else {
+        .None
+    }
+}

@@ -1,0 +1,188 @@
+namespace bloodline.ipc
+
+/// Result of handling an IPC request against `WmState`.
+@derive(Eq, Show)
+pub struct IpcOutcome {
+    pub reply: str
+    pub cmd: bloodline.types.WmCommand
+    pub reload_requested: bool
+}
+
+/// Handle a single line command from `blctl` or `bloodline-bar`.
+pub fn handle_request(
+    raw: str,
+    mut wm: bloodline.wm.WmState,
+    mut trace: bloodline.trace.TraceLog,
+) -> IpcOutcome {
+    let req = raw.trim()
+    if req == "ping" {
+        return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false }
+    }
+    if req == "reload" {
+        return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true }
+    }
+    if req == "windows" {
+        return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false }
+    }
+    if req == "windows --json" {
+        return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false }
+    }
+    if req == "monitors" || req == "monitors --json" {
+        return IpcOutcome { reply: format_monitors_json(wm), cmd: .None, reload_requested: false }
+    }
+    if req == "workspaces" || req == "workspaces --json" {
+        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false }
+    }
+    if req == "trace" {
+        return IpcOutcome { reply: trace.format_inspector(16), cmd: .None, reload_requested: false }
+    }
+    if req == "trace clear" {
+        trace.clear()
+        return IpcOutcome { reply: "ok: trace cleared\n", cmd: .None, reload_requested: false }
+    }
+    if req == "trace --json" {
+        let j = trace.to_json()
+        j.push("\n")
+        return IpcOutcome { reply: j, cmd: .None, reload_requested: false }
+    }
+    if req.starts_with("dispatch ") {
+        let rest = req[9..req.len()].trim()
+        match parse_dispatch(rest) {
+            .Some(action) => {
+                let cmd = wm.dispatch_cmd(action)
+                trace.record("ipc.dispatch", 0, rest, wm.active_workspace, wm.focused)
+                return IpcOutcome { reply: "ok\n", cmd, reload_requested: false }
+            }
+            .None => {
+                return IpcOutcome {
+                    reply: "error: unknown dispatch action '${rest}'\n",
+                    cmd: .None,
+                    reload_requested: false,
+                }
+            }
+        }
+    }
+    IpcOutcome {
+        reply: "error: unknown command '${req}'\n",
+        cmd: .None,
+        reload_requested: false,
+    }
+}
+
+pub fn parse_dispatch(spec: str) -> Option<bloodline.types.Action> {
+    if spec == "focus next" { return .Some(.FocusNext) }
+    if spec == "focus prev" { return .Some(.FocusPrev) }
+    if spec == "focus left" { return .Some(.FocusDir(.Left)) }
+    if spec == "focus right" { return .Some(.FocusDir(.Right)) }
+    if spec == "focus up" { return .Some(.FocusDir(.Up)) }
+    if spec == "focus down" { return .Some(.FocusDir(.Down)) }
+    if spec == "swap left" { return .Some(.SwapDir(.Left)) }
+    if spec == "swap right" { return .Some(.SwapDir(.Right)) }
+    if spec == "swap up" { return .Some(.SwapDir(.Up)) }
+    if spec == "swap down" { return .Some(.SwapDir(.Down)) }
+    if spec == "togglefloating" { return .Some(.ToggleFloating) }
+    if spec == "fullscreen" { return .Some(.ToggleFullscreen) }
+    if spec == "pin" { return .Some(.TogglePin) }
+    if spec == "promotemaster" { return .Some(.PromoteMaster) }
+    if spec == "growmaster" { return .Some(.GrowMaster) }
+    if spec == "shrinkmaster" { return .Some(.ShrinkMaster) }
+    if spec == "layout dwindle" { return .Some(.SetLayout(.Dwindle)) }
+    if spec == "layout master" { return .Some(.SetLayout(.MasterStack)) }
+    if spec == "layout columns" { return .Some(.SetLayout(.Columns)) }
+    if spec == "layout monocle" { return .Some(.SetLayout(.Monocle)) }
+    if spec == "special" { return .Some(.ToggleSpecialWorkspace) }
+    if spec == "movetospecial" { return .Some(.MoveFocusedToSpecial) }
+    if spec == "togglegroup" { return .Some(.ToggleGroup) }
+    if spec == "changegroup" { return .Some(.ChangeGroupActive(true)) }
+    if spec == "focusmonitor" { return .Some(.FocusMonitorNext) }
+    if spec == "close" { return .Some(.CloseFocused) }
+    if spec == "terminal" { return .Some(.SpawnTerminal) }
+    if spec == "exit" { return .Some(.Quit) }
+    if spec.starts_with("workspace ") {
+        if parse_ws(spec[10..spec.len()].trim()) is .Some(ws) {
+            return .Some(.SwitchWorkspace(ws))
+        }
+    }
+    if spec.starts_with("movetoworkspace ") {
+        if parse_ws(spec[16..spec.len()].trim()) is .Some(ws) {
+            return .Some(.MoveFocusedToWorkspace(ws))
+        }
+    }
+    .None
+}
+
+priv fn parse_ws(s: str) -> Option<u8> {
+    if s.is_empty() || s.len() > 2 { return .None }
+    let n: u32 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 48 || b > 57 { return .None }
+        n = n * 10 + (b - 48).to_u32()
+    }
+    if n >= 1 && n <= 99 { .Some(n.to_u8()) } else { .None }
+}
+
+/// Escape quotes, backslashes, and control characters for valid JSON string output.
+pub fn json_escape(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 34 {
+            out.push("\\\"")
+        } else if b == 92 {
+            out.push("\\\\")
+        } else if b == 10 {
+            out.push("\\n")
+        } else if b == 13 {
+            out.push("\\r")
+        } else if b == 9 {
+            out.push("\\t")
+        } else if b < 32 {
+            out.push(" ")
+        } else {
+            out.push(s[i..(i + 1)])
+        }
+    }
+    out
+}
+
+priv fn format_windows_text(wm: bloodline.wm.WmState) -> str {
+    let ps = wm.placements()
+    let out = "bloodline — ws ${wm.active_workspace}, ${ps.len()} visible window(s)\n"
+    for p in ps {
+        let mark = if p.focused { "*" } else { " " }
+        out.push("  ${mark} win#${p.window_id} layer=${p.layer} ${p.rect.x},${p.rect.y} ${p.rect.width}x${p.rect.height}\n")
+    }
+    out
+}
+
+priv fn format_windows_json(wm: bloodline.wm.WmState) -> str {
+    let ps = wm.placements()
+    let out = "{\"workspace\":${wm.active_workspace},\"windows\":["
+    for i in 0..ps.len() {
+        let p = ps[i]
+        if i > 0 { out.push(",") }
+        let foc = if p.focused { "true" } else { "false" }
+        out.push("{\"id\":${p.window_id},\"layer\":${p.layer},\"focused\":${foc},\"x\":${p.rect.x},\"y\":${p.rect.y},\"w\":${p.rect.width},\"h\":${p.rect.height}}")
+    }
+    out.push("]}\n")
+    out
+}
+
+priv fn format_monitors_json(wm: bloodline.wm.WmState) -> str {
+    let out = "{\"active_monitor\":${wm.active_monitor},\"monitors\":["
+    for i in 0..wm.monitors.len() {
+        let m = wm.monitors[i]
+        if i > 0 { out.push(",") }
+        let spec = if m.special_visible { "true" } else { "false" }
+        let name_esc = json_escape(m.name)
+        out.push("{\"id\":${m.id},\"name\":\"${name_esc}\",\"ws\":${m.active_workspace},\"special\":${spec},\"x\":${m.area.x},\"y\":${m.area.y},\"w\":${m.area.width},\"h\":${m.area.height}}")
+    }
+    out.push("]}\n")
+    out
+}
+
+priv fn format_workspaces_json(wm: bloodline.wm.WmState) -> str {
+    let sub_esc = json_escape(wm.active_submap)
+    "{\"active_workspace\":${wm.active_workspace},\"submap\":\"${sub_esc}\",\"total_windows\":${wm.windows.len()}}\n"
+}

@@ -1,0 +1,66 @@
+namespace bloodline.ctl
+
+/// `blctl` — Blood-native IPC control, config validation, and offline replay CLI for bloodline.
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
+            std.sys.Stdio.write_out(usage())?
+            return
+        }
+
+        if args[0] == "config" && args.len() >= 2 && args[1] == "check" {
+            let path = if args.len() >= 3 { args[2].clone() } else { "bloodline.conf" }
+            let text = std.sys.Fs.read_text(path)?
+            let res = bloodline.config.parse(text)
+            if res.ok {
+                std.sys.Stdio.write_out("ok: ${path} is valid (${res.config.rules.len()} rules)\n")?
+            } else {
+                for err in res.errors {
+                    std.sys.Stdio.eprintln("error: ${err}")
+                }
+            }
+            return
+        }
+
+        if args[0] == "replay-demo" {
+            let events: Vec<bloodline.types.CompositorEvent> = [
+                bloodline.types.CompositorEvent { kind: 3, id: 1, a: 0, b: 0, c: 0, d: 0 },
+                bloodline.types.CompositorEvent { kind: 3, id: 2, a: 0, b: 0, c: 0, d: 0 },
+                bloodline.types.CompositorEvent { kind: 5, id: 0, a: 19, b: 0, c: 0, d: 0 },
+            ]
+            let summary = bloodline.trace.replay_offline(
+                bloodline.types.Rect.new(0, 0, 1920, 1080),
+                events,
+            )
+            std.sys.Stdio.write_out("replay ok: ${summary.events_replayed} events, ws=${summary.final_workspace}, visible=${summary.visible_windows}\n")?
+            return
+        }
+
+        // Join arguments and send over Unix IPC socket to the running bloodline compositor.
+        let req = ""
+        for i in 0..args.len() {
+            if i > 0 { req.push(" ") }
+            req.push(args[i])
+        }
+
+        provide { bloodline.ffi.WaylandBackend } {
+            let resp_buf: Vec<u8> = []
+            for _ in 0..16384 {
+                resp_buf.push(0)
+            }
+            let n = bloodline.ffi.WaylandBackend.ipc_client_send(req, mut resp_buf.view_of_mut())
+            if n < 0 {
+                std.sys.Stdio.eprintln("blctl: could not connect to running bloodline compositor")
+            } else if n > 0 {
+                let slice = resp_buf[0..n.to_u64()]
+                let out = std.text.from_utf8_lossy(slice)
+                std.sys.Stdio.write_out(out)?
+            }
+        }
+    }
+}
+
+priv fn usage() -> str {
+    "blctl — bloodline compositor control CLI\n\nUsage:\n  blctl ping\n  blctl windows [--json]\n  blctl workspaces [--json]\n  blctl monitors [--json]\n  blctl trace [--json]\n  blctl dispatch <action>\n  blctl reload\n  blctl config check [path]\n  blctl replay-demo\n"
+}

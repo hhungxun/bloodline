@@ -1,14 +1,23 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include "bridge.h"
 
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <linux/input-event-codes.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -19,20 +28,48 @@
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
+#include <wlr/types/wlr_idle_inhibit_v1.h>
+#include <wlr/types/wlr_idle_notify_v1.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_primary_selection_v1.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_tearing_control_v1.h>
 #include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_decoration_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 #include <xkbcommon/xkbcommon.h>
 
-#define BLOODWM_EVENT_QUEUE_CAP 256
+// Permanent compile-time ABI assertions matching `@repr(C)` structs in `types.blood`
+_Static_assert(sizeof(bloodline_rect_t) == 16, "Rect ABI size mismatch");
+_Static_assert(offsetof(bloodline_rect_t, x) == 0, "Rect.x offset mismatch");
+_Static_assert(offsetof(bloodline_rect_t, y) == 4, "Rect.y offset mismatch");
+_Static_assert(offsetof(bloodline_rect_t, width) == 8, "Rect.width offset mismatch");
+_Static_assert(offsetof(bloodline_rect_t, height) == 12, "Rect.height offset mismatch");
+_Static_assert(sizeof(bloodline_placement_t) == 32, "Placement ABI size mismatch");
+_Static_assert(offsetof(bloodline_placement_t, window_id) == 0, "Placement.window_id offset mismatch");
+_Static_assert(offsetof(bloodline_placement_t, rect) == 8, "Placement.rect offset mismatch");
+_Static_assert(offsetof(bloodline_placement_t, layer) == 24, "Placement.layer offset mismatch");
+_Static_assert(offsetof(bloodline_placement_t, focused) == 25, "Placement.focused offset mismatch");
+_Static_assert(sizeof(bloodline_event_t) == 32, "CompositorEvent ABI size mismatch");
+
+#define BLOODLINE_EVENT_QUEUE_CAP 512
+#define BLOODLINE_BORDER_PX 2
+#define BLOODLINE_TAB_W 12
+#define BLOODLINE_TAB_H 4
+
+// Obsidian & Crimson sRGB palette (from BRAND.md)
+static const float COLOR_OBSIDIAN[4] = { 0.063f, 0.063f, 0.082f, 1.0f };       // #101015
+static const float COLOR_BORDER_ACTIVE[4] = { 1.000f, 0.278f, 0.412f, 1.0f };  // #FF4769
+static const float COLOR_BORDER_INACTIVE[4] = { 0.408f, 0.384f, 0.439f, 1.0f }; // #686270
+static const float COLOR_FOCUS_TAB[4] = { 1.000f, 0.510f, 0.573f, 1.0f };      // #FF8292
 
 enum {
     EV_NONE = 0,
@@ -46,23 +83,32 @@ enum {
     EV_QUIT_REQUESTED = 8,
 };
 
-struct bloodwm_output {
+struct bloodline_output {
     struct wl_list link;
-    struct bloodwm_backend *backend;
+    struct bloodline_backend *backend;
     struct wlr_output *wlr_output;
+    struct wlr_scene_rect *bg_rect;
     uint64_t id;
     struct wl_listener frame;
     struct wl_listener request_state;
     struct wl_listener destroy;
 };
 
-struct bloodwm_toplevel {
+struct bloodline_toplevel {
     struct wl_list link;
-    struct bloodwm_backend *backend;
+    struct bloodline_backend *backend;
     struct wlr_xdg_toplevel *xdg_toplevel;
-    struct wlr_scene_tree *scene_tree;
+    struct wlr_scene_tree *frame_tree;
+    struct wlr_scene_tree *surface_tree;
+    struct wlr_scene_rect *border_top;
+    struct wlr_scene_rect *border_bottom;
+    struct wlr_scene_rect *border_left;
+    struct wlr_scene_rect *border_right;
+    struct wlr_scene_rect *focus_tab;
     uint64_t id;
     bool mapped;
+    bool last_activated;
+    bool last_fullscreen;
     int32_t last_w;
     int32_t last_h;
     struct wl_listener map;
@@ -71,25 +117,26 @@ struct bloodwm_toplevel {
     struct wl_listener destroy;
     struct wl_listener request_move;
     struct wl_listener request_resize;
+    struct wl_listener request_maximize;
     struct wl_listener request_fullscreen;
 };
 
-struct bloodwm_popup {
+struct bloodline_popup {
     struct wlr_xdg_popup *xdg_popup;
     struct wl_listener commit;
     struct wl_listener destroy;
 };
 
-struct bloodwm_keyboard {
+struct bloodline_keyboard {
     struct wl_list link;
-    struct bloodwm_backend *backend;
+    struct bloodline_backend *backend;
     struct wlr_keyboard *wlr_keyboard;
     struct wl_listener modifiers;
     struct wl_listener key;
     struct wl_listener destroy;
 };
 
-struct bloodwm_backend {
+struct bloodline_backend {
     struct wl_display *display;
     struct wl_event_loop *event_loop;
     struct wlr_backend *wlr_backend;
@@ -98,7 +145,8 @@ struct bloodwm_backend {
     struct wlr_scene *scene;
     struct wlr_scene_output_layout *scene_layout;
 
-    // Ordered z-layers matching bloodwm.types.ZLayer
+    // Ordered z-layers matching bloodline.types.ZLayer
+    struct wlr_scene_tree *layer_background;
     struct wlr_scene_tree *layer_tiled;
     struct wlr_scene_tree *layer_floating;
     struct wlr_scene_tree *layer_fullscreen;
@@ -107,6 +155,11 @@ struct bloodwm_backend {
     struct wl_listener new_xdg_toplevel;
     struct wl_listener new_xdg_popup;
     struct wl_list toplevels;
+
+    // Verified desktop protocols
+    struct wlr_xdg_decoration_manager_v1 *xdg_decoration_mgr;
+    struct wl_listener new_toplevel_decoration;
+    struct wlr_idle_notifier_v1 *idle_notifier;
 
     struct wlr_cursor *cursor;
     struct wlr_xcursor_manager *cursor_mgr;
@@ -123,8 +176,13 @@ struct bloodwm_backend {
     struct wl_list keyboards;
 
     struct wlr_output_layout *output_layout;
+    struct wl_listener output_layout_change;
     struct wl_list outputs;
     struct wl_listener new_output;
+
+    // Private per-instance Unix domain socket for blctl / bloodline-bar IPC
+    int ipc_fd;
+    char ipc_path[108];
 
     const char *socket;
     uint64_t next_output_id;
@@ -133,36 +191,51 @@ struct bloodwm_backend {
     uint32_t mod_mask;
     bool should_quit;
 
-    // Ring buffer of events delivered to Blood
-    bloodwm_event_t ev_queue[BLOODWM_EVENT_QUEUE_CAP];
+    bloodline_event_t ev_queue[BLOODLINE_EVENT_QUEUE_CAP];
     size_t ev_head;
     size_t ev_tail;
     size_t ev_count;
 };
 
-static void push_event(struct bloodwm_backend *b, bloodwm_event_t ev) {
-    if (b->ev_count >= BLOODWM_EVENT_QUEUE_CAP) {
-        // Drop oldest event to keep queue responsive under heavy pointer motion
-        b->ev_head = (b->ev_head + 1) % BLOODWM_EVENT_QUEUE_CAP;
+static void reap_zombies(void) {
+    while (waitpid(-1, NULL, WNOHANG) > 0) {
+    }
+}
+
+static void push_event(struct bloodline_backend *b, bloodline_event_t ev) {
+    // Coalesce consecutive pointer motion events so lifecycle/button events are never dropped
+    if (ev.kind == EV_POINTER_MOTION && b->ev_count > 0) {
+        size_t last = (b->ev_tail + BLOODLINE_EVENT_QUEUE_CAP - 1) % BLOODLINE_EVENT_QUEUE_CAP;
+        if (b->ev_queue[last].kind == EV_POINTER_MOTION) {
+            b->ev_queue[last] = ev;
+            return;
+        }
+    }
+    if (b->ev_count >= BLOODLINE_EVENT_QUEUE_CAP) {
+        // Only drop motion events when full; preserve lifecycle and input transitions
+        if (ev.kind == EV_POINTER_MOTION) {
+            return;
+        }
+        b->ev_head = (b->ev_head + 1) % BLOODLINE_EVENT_QUEUE_CAP;
         b->ev_count--;
     }
     b->ev_queue[b->ev_tail] = ev;
-    b->ev_tail = (b->ev_tail + 1) % BLOODWM_EVENT_QUEUE_CAP;
+    b->ev_tail = (b->ev_tail + 1) % BLOODLINE_EVENT_QUEUE_CAP;
     b->ev_count++;
 }
 
-static bool pop_event(struct bloodwm_backend *b, bloodwm_event_t *out) {
+static bool pop_event(struct bloodline_backend *b, bloodline_event_t *out) {
     if (b->ev_count == 0) {
         return false;
     }
     *out = b->ev_queue[b->ev_head];
-    b->ev_head = (b->ev_head + 1) % BLOODWM_EVENT_QUEUE_CAP;
+    b->ev_head = (b->ev_head + 1) % BLOODLINE_EVENT_QUEUE_CAP;
     b->ev_count--;
     return true;
 }
 
-static struct bloodwm_toplevel *find_toplevel(struct bloodwm_backend *b, uint64_t id) {
-    struct bloodwm_toplevel *t;
+static struct bloodline_toplevel *find_toplevel(struct bloodline_backend *b, uint64_t id) {
+    struct bloodline_toplevel *t;
     wl_list_for_each(t, &b->toplevels, link) {
         if (t->id == id) {
             return t;
@@ -171,8 +244,8 @@ static struct bloodwm_toplevel *find_toplevel(struct bloodwm_backend *b, uint64_
     return NULL;
 }
 
-static struct bloodwm_toplevel *toplevel_at(
-    struct bloodwm_backend *b,
+static struct bloodline_toplevel *toplevel_at(
+    struct bloodline_backend *b,
     double lx,
     double ly,
     struct wlr_surface **surface,
@@ -188,20 +261,121 @@ static struct bloodwm_toplevel *toplevel_at(
     if (!scene_surface) {
         return NULL;
     }
-    *surface = scene_surface->surface;
+    if (surface) {
+        *surface = scene_surface->surface;
+    }
 
     struct wlr_scene_tree *tree = node->parent;
     while (tree && !tree->node.data) {
         tree = tree->node.parent;
     }
-    return tree ? (struct bloodwm_toplevel *)tree->node.data : NULL;
+    return tree ? (struct bloodline_toplevel *)tree->node.data : NULL;
+}
+
+/* ==================== Private Per-Instance IPC Socket ==================== */
+
+static bool ensure_private_runtime_dir(char *dir_out, size_t cap) {
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    if (!runtime || runtime[0] != '/') {
+        return false;
+    }
+    int n = snprintf(dir_out, cap, "%s/bloodline", runtime);
+    if (n <= 0 || (size_t)n >= cap) {
+        return false;
+    }
+    if (mkdir(dir_out, 0700) < 0 && errno != EEXIST) {
+        return false;
+    }
+    struct stat st;
+    if (lstat(dir_out, &st) < 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+        return false;
+    }
+    if ((st.st_mode & 0777) != 0700 && chmod(dir_out, 0700) < 0) {
+        return false;
+    }
+    return true;
+}
+
+static bool build_ipc_socket_path(const char *wayland_display, char *out, size_t cap) {
+    char dir[96];
+    if (!ensure_private_runtime_dir(dir, sizeof(dir))) {
+        return false;
+    }
+    const char *suffix = (wayland_display && wayland_display[0]) ? wayland_display : "control";
+    int n = snprintf(out, cap, "%s/%s.sock", dir, suffix);
+    return n > 0 && (size_t)n < cap;
+}
+
+static int ipc_server_open(const char *wayland_display, char *path_out, size_t path_cap) {
+    if (!build_ipc_socket_path(wayland_display, path_out, path_cap)) {
+        path_out[0] = '\0';
+        return -1;
+    }
+    struct sockaddr_un addr;
+    if (strlen(path_out) >= sizeof(addr.sun_path)) {
+        path_out[0] = '\0';
+        return -1;
+    }
+    unlink(path_out);
+
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        path_out[0] = '\0';
+        return -1;
+    }
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    memcpy(addr.sun_path, path_out, strlen(path_out) + 1);
+
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        path_out[0] = '\0';
+        return -1;
+    }
+    if (chmod(path_out, 0600) < 0 || listen(fd, 16) < 0) {
+        close(fd);
+        unlink(path_out);
+        path_out[0] = '\0';
+        return -1;
+    }
+    return fd;
 }
 
 /* ==================== Output handling ==================== */
 
+static void emit_all_output_boxes(struct bloodline_backend *b) {
+    struct bloodline_output *output;
+    wl_list_for_each(output, &b->outputs, link) {
+        struct wlr_box box;
+        wlr_output_layout_get_box(b->output_layout, output->wlr_output, &box);
+        int32_t w = box.width > 0 ? box.width : 1280;
+        int32_t h = box.height > 0 ? box.height : 720;
+        if (output->bg_rect) {
+            wlr_scene_node_set_position(&output->bg_rect->node, box.x, box.y);
+            wlr_scene_rect_set_size(output->bg_rect, w, h);
+        }
+        bloodline_event_t ev = {
+            .kind = EV_OUTPUT_ADDED,
+            .id = output->id,
+            .a = box.x,
+            .b = box.y,
+            .c = w,
+            .d = h,
+        };
+        push_event(b, ev);
+    }
+}
+
+static void handle_output_layout_change(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_backend *b = wl_container_of(listener, b, output_layout_change);
+    emit_all_output_boxes(b);
+}
+
 static void output_frame(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_output *output = wl_container_of(listener, output, frame);
+    struct bloodline_output *output = wl_container_of(listener, output, frame);
     struct wlr_scene *scene = output->backend->scene;
     struct wlr_scene_output *scene_output = wlr_scene_get_scene_output(scene, output->wlr_output);
     if (!scene_output) {
@@ -215,29 +389,23 @@ static void output_frame(struct wl_listener *listener, void *data) {
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
-    struct bloodwm_output *output = wl_container_of(listener, output, request_state);
+    struct bloodline_output *output = wl_container_of(listener, output, request_state);
     const struct wlr_output_event_request_state *event = data;
-    wlr_output_commit_state(output->wlr_output, event->state);
-
-    struct wlr_box box;
-    wlr_output_layout_get_box(output->backend->output_layout, output->wlr_output, &box);
-    bloodwm_event_t ev = {
-        .kind = EV_OUTPUT_ADDED,
-        .id = output->id,
-        .a = box.x,
-        .b = box.y,
-        .c = box.width,
-        .d = box.height,
-    };
-    push_event(output->backend, ev);
+    if (!wlr_output_commit_state(output->wlr_output, event->state)) {
+        return;
+    }
+    emit_all_output_boxes(output->backend);
 }
 
 static void output_destroy(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_output *output = wl_container_of(listener, output, destroy);
-    bloodwm_event_t ev = { .kind = EV_OUTPUT_REMOVED, .id = output->id };
+    struct bloodline_output *output = wl_container_of(listener, output, destroy);
+    bloodline_event_t ev = { .kind = EV_OUTPUT_REMOVED, .id = output->id };
     push_event(output->backend, ev);
 
+    if (output->bg_rect) {
+        wlr_scene_node_destroy(&output->bg_rect->node);
+    }
     wl_list_remove(&output->frame.link);
     wl_list_remove(&output->request_state.link);
     wl_list_remove(&output->destroy.link);
@@ -246,10 +414,12 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 }
 
 static void server_new_output(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, new_output);
+    struct bloodline_backend *b = wl_container_of(listener, b, new_output);
     struct wlr_output *wlr_output = data;
 
-    wlr_output_init_render(wlr_output, b->allocator, b->renderer);
+    if (!wlr_output_init_render(wlr_output, b->allocator, b->renderer)) {
+        return;
+    }
 
     struct wlr_output_state state;
     wlr_output_state_init(&state);
@@ -259,10 +429,16 @@ static void server_new_output(struct wl_listener *listener, void *data) {
     if (mode) {
         wlr_output_state_set_mode(&state, mode);
     }
-    wlr_output_commit_state(wlr_output, &state);
+    if (!wlr_output_commit_state(wlr_output, &state)) {
+        wlr_output_state_finish(&state);
+        return;
+    }
     wlr_output_state_finish(&state);
 
-    struct bloodwm_output *output = calloc(1, sizeof(*output));
+    struct bloodline_output *output = calloc(1, sizeof(*output));
+    if (!output) {
+        return;
+    }
     output->backend = b;
     output->wlr_output = wlr_output;
     output->id = b->next_output_id++;
@@ -278,30 +454,36 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 
     struct wlr_output_layout_output *l_output = wlr_output_layout_add_auto(b->output_layout, wlr_output);
     struct wlr_scene_output *scene_output = wlr_scene_output_create(b->scene, wlr_output);
-    wlr_scene_output_layout_add_output(b->scene_layout, l_output, scene_output);
+    if (l_output && scene_output) {
+        wlr_scene_output_layout_add_output(b->scene_layout, l_output, scene_output);
+    }
 
     struct wlr_box box;
     wlr_output_layout_get_box(b->output_layout, wlr_output, &box);
-    bloodwm_event_t ev = {
-        .kind = EV_OUTPUT_ADDED,
-        .id = output->id,
-        .a = box.x,
-        .b = box.y,
-        .c = box.width > 0 ? box.width : 1280,
-        .d = box.height > 0 ? box.height : 720,
-    };
-    push_event(b, ev);
+    int32_t w = box.width > 0 ? box.width : 1280;
+    int32_t h = box.height > 0 ? box.height : 720;
+    output->bg_rect = wlr_scene_rect_create(b->layer_background, w, h, COLOR_OBSIDIAN);
+    if (output->bg_rect) {
+        wlr_scene_node_set_position(&output->bg_rect->node, box.x, box.y);
+    }
+    emit_all_output_boxes(b);
 }
 
-/* ==================== XDG Shell handling ==================== */
+/* ==================== XDG Shell & Decoration handling ==================== */
+
+static void handle_new_toplevel_decoration(struct wl_listener *listener, void *data) {
+    (void)listener;
+    struct wlr_xdg_toplevel_decoration_v1 *deco = data;
+    wlr_xdg_toplevel_decoration_v1_set_mode(deco, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+}
 
 static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_toplevel *t = wl_container_of(listener, t, map);
+    struct bloodline_toplevel *t = wl_container_of(listener, t, map);
     t->mapped = true;
 
     int32_t floating_hint = (t->xdg_toplevel->parent != NULL) ? 1 : 0;
-    bloodwm_event_t ev = {
+    bloodline_event_t ev = {
         .kind = EV_WINDOW_MAPPED,
         .id = t->id,
         .a = floating_hint,
@@ -311,12 +493,16 @@ static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
 
 static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_toplevel *t = wl_container_of(listener, t, unmap);
+    struct bloodline_toplevel *t = wl_container_of(listener, t, unmap);
     t->mapped = false;
+    t->last_w = 0;
+    t->last_h = 0;
+    t->last_activated = false;
+    t->last_fullscreen = false;
     if (t->backend->focused_window_id == t->id) {
         t->backend->focused_window_id = 0;
     }
-    bloodwm_event_t ev = {
+    bloodline_event_t ev = {
         .kind = EV_WINDOW_UNMAPPED,
         .id = t->id,
     };
@@ -325,7 +511,7 @@ static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
 
 static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_toplevel *t = wl_container_of(listener, t, commit);
+    struct bloodline_toplevel *t = wl_container_of(listener, t, commit);
     if (t->xdg_toplevel->base->initial_commit) {
         wlr_xdg_toplevel_set_size(t->xdg_toplevel, 0, 0);
     }
@@ -333,15 +519,20 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 
 static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_toplevel *t = wl_container_of(listener, t, destroy);
+    struct bloodline_toplevel *t = wl_container_of(listener, t, destroy);
     wl_list_remove(&t->map.link);
     wl_list_remove(&t->unmap.link);
     wl_list_remove(&t->commit.link);
     wl_list_remove(&t->destroy.link);
     wl_list_remove(&t->request_move.link);
     wl_list_remove(&t->request_resize.link);
+    wl_list_remove(&t->request_maximize.link);
     wl_list_remove(&t->request_fullscreen.link);
     wl_list_remove(&t->link);
+    t->xdg_toplevel->base->data = NULL;
+    if (t->frame_tree) {
+        wlr_scene_node_destroy(&t->frame_tree->node);
+    }
     free(t);
 }
 
@@ -355,25 +546,54 @@ static void xdg_toplevel_request_resize(struct wl_listener *listener, void *data
     (void)data;
 }
 
+static void xdg_toplevel_request_maximize(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_toplevel *t = wl_container_of(listener, t, request_maximize);
+    if (t->xdg_toplevel->base->initialized) {
+        wlr_xdg_surface_schedule_configure(t->xdg_toplevel->base);
+    }
+}
+
 static void xdg_toplevel_request_fullscreen(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_toplevel *t = wl_container_of(listener, t, request_fullscreen);
+    struct bloodline_toplevel *t = wl_container_of(listener, t, request_fullscreen);
     if (t->xdg_toplevel->base->initialized) {
         wlr_xdg_surface_schedule_configure(t->xdg_toplevel->base);
     }
 }
 
 static void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, new_xdg_toplevel);
+    struct bloodline_backend *b = wl_container_of(listener, b, new_xdg_toplevel);
     struct wlr_xdg_toplevel *xdg_toplevel = data;
 
-    struct bloodwm_toplevel *t = calloc(1, sizeof(*t));
+    struct bloodline_toplevel *t = calloc(1, sizeof(*t));
+    if (!t) {
+        return;
+    }
     t->backend = b;
     t->xdg_toplevel = xdg_toplevel;
     t->id = b->next_window_id++;
-    t->scene_tree = wlr_scene_xdg_surface_create(b->layer_tiled, xdg_toplevel->base);
-    t->scene_tree->node.data = t;
-    xdg_toplevel->base->data = t->scene_tree;
+
+    t->frame_tree = wlr_scene_tree_create(b->layer_tiled);
+    if (!t->frame_tree) {
+        free(t);
+        return;
+    }
+    t->frame_tree->node.data = t;
+    t->border_top = wlr_scene_rect_create(t->frame_tree, 1, BLOODLINE_BORDER_PX, COLOR_BORDER_INACTIVE);
+    t->border_bottom = wlr_scene_rect_create(t->frame_tree, 1, BLOODLINE_BORDER_PX, COLOR_BORDER_INACTIVE);
+    t->border_left = wlr_scene_rect_create(t->frame_tree, BLOODLINE_BORDER_PX, 1, COLOR_BORDER_INACTIVE);
+    t->border_right = wlr_scene_rect_create(t->frame_tree, BLOODLINE_BORDER_PX, 1, COLOR_BORDER_INACTIVE);
+    t->focus_tab = wlr_scene_rect_create(t->frame_tree, BLOODLINE_TAB_W, BLOODLINE_TAB_H, COLOR_FOCUS_TAB);
+
+    t->surface_tree = wlr_scene_xdg_surface_create(t->frame_tree, xdg_toplevel->base);
+    if (!t->surface_tree) {
+        wlr_scene_node_destroy(&t->frame_tree->node);
+        free(t);
+        return;
+    }
+    t->surface_tree->node.data = t;
+    xdg_toplevel->base->data = t->surface_tree;
 
     t->map.notify = xdg_toplevel_map;
     wl_signal_add(&xdg_toplevel->base->surface->events.map, &t->map);
@@ -388,6 +608,8 @@ static void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
     wl_signal_add(&xdg_toplevel->events.request_move, &t->request_move);
     t->request_resize.notify = xdg_toplevel_request_resize;
     wl_signal_add(&xdg_toplevel->events.request_resize, &t->request_resize);
+    t->request_maximize.notify = xdg_toplevel_request_maximize;
+    wl_signal_add(&xdg_toplevel->events.request_maximize, &t->request_maximize);
     t->request_fullscreen.notify = xdg_toplevel_request_fullscreen;
     wl_signal_add(&xdg_toplevel->events.request_fullscreen, &t->request_fullscreen);
 
@@ -396,7 +618,7 @@ static void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 
 static void xdg_popup_commit(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_popup *p = wl_container_of(listener, p, commit);
+    struct bloodline_popup *p = wl_container_of(listener, p, commit);
     if (p->xdg_popup->base->initial_commit) {
         wlr_xdg_surface_schedule_configure(p->xdg_popup->base);
     }
@@ -404,9 +626,10 @@ static void xdg_popup_commit(struct wl_listener *listener, void *data) {
 
 static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_popup *p = wl_container_of(listener, p, destroy);
+    struct bloodline_popup *p = wl_container_of(listener, p, destroy);
     wl_list_remove(&p->commit.link);
     wl_list_remove(&p->destroy.link);
+    p->xdg_popup->base->data = NULL;
     free(p);
 }
 
@@ -414,13 +637,18 @@ static void server_new_xdg_popup(struct wl_listener *listener, void *data) {
     (void)listener;
     struct wlr_xdg_popup *xdg_popup = data;
 
-    struct bloodwm_popup *p = calloc(1, sizeof(*p));
+    struct bloodline_popup *p = calloc(1, sizeof(*p));
+    if (!p) {
+        return;
+    }
     p->xdg_popup = xdg_popup;
 
-    struct wlr_xdg_surface *parent = wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
-    if (parent && parent->data) {
-        struct wlr_scene_tree *parent_tree = parent->data;
-        xdg_popup->base->data = wlr_scene_xdg_surface_create(parent_tree, xdg_popup->base);
+    if (xdg_popup->parent) {
+        struct wlr_xdg_surface *parent = wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
+        if (parent && parent->data) {
+            struct wlr_scene_tree *parent_tree = parent->data;
+            xdg_popup->base->data = wlr_scene_xdg_surface_create(parent_tree, xdg_popup->base);
+        }
     }
 
     p->commit.notify = xdg_popup_commit;
@@ -431,38 +659,47 @@ static void server_new_xdg_popup(struct wl_listener *listener, void *data) {
 
 /* ==================== Keyboard & Pointer handling ==================== */
 
-static bool handle_keybinding(struct bloodwm_backend *b, uint32_t mods, xkb_keysym_t sym) {
+static bool handle_keybinding(struct bloodline_backend *b, uint32_t mods, xkb_keysym_t sym) {
     bool shift = (mods & WLR_MODIFIER_SHIFT) != 0;
     int32_t code = 0;
     int32_t arg = 0;
 
     if (sym == XKB_KEY_Return) {
-        code = 12; // SpawnTerminal
+        code = 12;
     } else if (sym == XKB_KEY_q || sym == XKB_KEY_Q) {
-        code = 8; // CloseFocused
+        code = 8;
     } else if (sym == XKB_KEY_j || sym == XKB_KEY_Tab) {
-        code = 1; // FocusNext
+        code = 1;
     } else if (sym == XKB_KEY_k) {
-        code = 2; // FocusPrev
+        code = 2;
     } else if (sym == XKB_KEY_space) {
-        code = 3; // ToggleFloating
+        code = 3;
     } else if (sym == XKB_KEY_f || sym == XKB_KEY_F) {
-        code = 4; // ToggleFullscreen
+        code = 4;
     } else if (sym == XKB_KEY_m || sym == XKB_KEY_M) {
-        code = 5; // PromoteMaster
+        code = 5;
     } else if (sym == XKB_KEY_l) {
-        code = 6; // GrowMaster
+        code = 6;
     } else if (sym == XKB_KEY_h) {
-        code = 7; // ShrinkMaster
+        code = 7;
     } else if (sym == XKB_KEY_o || sym == XKB_KEY_O) {
-        code = 11; // FocusMonitorNext
+        code = 11;
+    } else if (sym == XKB_KEY_s || sym == XKB_KEY_S) {
+        code = shift ? 15 : 14;
+    } else if (sym == XKB_KEY_g || sym == XKB_KEY_G) {
+        code = 16;
+    } else if (sym == XKB_KEY_n || sym == XKB_KEY_N) {
+        code = 17; arg = shift ? 1 : 0;
+    } else if (sym == XKB_KEY_r || sym == XKB_KEY_R) {
+        code = 18;
+    } else if (sym == XKB_KEY_d || sym == XKB_KEY_D) {
+        code = 19;
     } else if (sym == XKB_KEY_Escape || (shift && (sym == XKB_KEY_E || sym == XKB_KEY_e))) {
-        code = 13; // Quit
+        code = 13;
     } else if (sym >= XKB_KEY_1 && sym <= XKB_KEY_9) {
         code = shift ? 10 : 9;
         arg = (int32_t)(sym - XKB_KEY_1 + 1);
     } else {
-        // Handle shifted number symbols (!@#$%^&*() for MoveFocusedToWorkspace)
         switch (sym) {
             case XKB_KEY_exclam:      code = 10; arg = 1; break;
             case XKB_KEY_at:          code = 10; arg = 2; break;
@@ -481,7 +718,7 @@ static bool handle_keybinding(struct bloodwm_backend *b, uint32_t mods, xkb_keys
         return false;
     }
 
-    bloodwm_event_t ev = {
+    bloodline_event_t ev = {
         .kind = EV_KEY_ACTION,
         .id = 0,
         .a = code,
@@ -493,15 +730,19 @@ static bool handle_keybinding(struct bloodwm_backend *b, uint32_t mods, xkb_keys
 
 static void keyboard_handle_modifiers(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_keyboard *kb = wl_container_of(listener, kb, modifiers);
+    struct bloodline_keyboard *kb = wl_container_of(listener, kb, modifiers);
     wlr_seat_set_keyboard(kb->backend->seat, kb->wlr_keyboard);
     wlr_seat_keyboard_notify_modifiers(kb->backend->seat, &kb->wlr_keyboard->modifiers);
 }
 
 static void keyboard_handle_key(struct wl_listener *listener, void *data) {
-    struct bloodwm_keyboard *kb = wl_container_of(listener, kb, key);
-    struct bloodwm_backend *b = kb->backend;
+    struct bloodline_keyboard *kb = wl_container_of(listener, kb, key);
+    struct bloodline_backend *b = kb->backend;
     struct wlr_keyboard_key_event *event = data;
+
+    if (b->idle_notifier) {
+        wlr_idle_notifier_v1_notify_activity(b->idle_notifier, b->seat);
+    }
 
     uint32_t keycode = event->keycode + 8;
     const xkb_keysym_t *syms;
@@ -526,7 +767,7 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 
 static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_keyboard *kb = wl_container_of(listener, kb, destroy);
+    struct bloodline_keyboard *kb = wl_container_of(listener, kb, destroy);
     wl_list_remove(&kb->modifiers.link);
     wl_list_remove(&kb->key.link);
     wl_list_remove(&kb->destroy.link);
@@ -534,15 +775,26 @@ static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
     free(kb);
 }
 
-static void server_new_keyboard(struct bloodwm_backend *b, struct wlr_input_device *device) {
+static void server_new_keyboard(struct bloodline_backend *b, struct wlr_input_device *device) {
     struct wlr_keyboard *wlr_keyboard = wlr_keyboard_from_input_device(device);
-
-    struct bloodwm_keyboard *kb = calloc(1, sizeof(*kb));
+    struct bloodline_keyboard *kb = calloc(1, sizeof(*kb));
+    if (!kb) {
+        return;
+    }
     kb->backend = b;
     kb->wlr_keyboard = wlr_keyboard;
 
     struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    if (!context) {
+        free(kb);
+        return;
+    }
     struct xkb_keymap *keymap = xkb_keymap_new_from_names(context, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    if (!keymap) {
+        xkb_context_unref(context);
+        free(kb);
+        return;
+    }
     wlr_keyboard_set_keymap(wlr_keyboard, keymap);
     xkb_keymap_unref(keymap);
     xkb_context_unref(context);
@@ -559,17 +811,23 @@ static void server_new_keyboard(struct bloodwm_backend *b, struct wlr_input_devi
     wl_list_insert(&b->keyboards, &kb->link);
 }
 
-static void process_cursor_motion(struct bloodwm_backend *b, uint32_t time) {
-    bloodwm_event_t ev = {
+static void process_cursor_motion(struct bloodline_backend *b, uint32_t time) {
+    if (b->idle_notifier) {
+        wlr_idle_notifier_v1_notify_activity(b->idle_notifier, b->seat);
+    }
+
+    double sx = 0, sy = 0;
+    struct wlr_surface *surface = NULL;
+    struct bloodline_toplevel *t = toplevel_at(b, b->cursor->x, b->cursor->y, &surface, &sx, &sy);
+
+    bloodline_event_t ev = {
         .kind = EV_POINTER_MOTION,
+        .id = t ? t->id : 0,
         .a = (int32_t)b->cursor->x,
         .b = (int32_t)b->cursor->y,
     };
     push_event(b, ev);
 
-    double sx = 0, sy = 0;
-    struct wlr_surface *surface = NULL;
-    struct bloodwm_toplevel *t = toplevel_at(b, b->cursor->x, b->cursor->y, &surface, &sx, &sy);
     if (!t) {
         wlr_cursor_set_xcursor(b->cursor, b->cursor_mgr, "default");
     }
@@ -582,26 +840,30 @@ static void process_cursor_motion(struct bloodwm_backend *b, uint32_t time) {
 }
 
 static void server_cursor_motion(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, cursor_motion);
+    struct bloodline_backend *b = wl_container_of(listener, b, cursor_motion);
     struct wlr_pointer_motion_event *event = data;
     wlr_cursor_move(b->cursor, &event->pointer->base, event->delta_x, event->delta_y);
     process_cursor_motion(b, event->time_msec);
 }
 
 static void server_cursor_motion_absolute(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, cursor_motion_absolute);
+    struct bloodline_backend *b = wl_container_of(listener, b, cursor_motion_absolute);
     struct wlr_pointer_motion_absolute_event *event = data;
     wlr_cursor_warp_absolute(b->cursor, &event->pointer->base, event->x, event->y);
     process_cursor_motion(b, event->time_msec);
 }
 
 static void server_cursor_button(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, cursor_button);
+    struct bloodline_backend *b = wl_container_of(listener, b, cursor_button);
     struct wlr_pointer_button_event *event = data;
 
     struct wlr_keyboard *kb = wlr_seat_get_keyboard(b->seat);
     uint32_t mods = kb ? wlr_keyboard_get_modifiers(kb) : 0;
     bool mod_held = (mods & b->mod_mask) != 0;
+
+    double sx = 0, sy = 0;
+    struct wlr_surface *surface = NULL;
+    struct bloodline_toplevel *t = toplevel_at(b, b->cursor->x, b->cursor->y, &surface, &sx, &sy);
 
     int32_t btn = 0;
     if (event->button == BTN_LEFT) {
@@ -611,8 +873,9 @@ static void server_cursor_button(struct wl_listener *listener, void *data) {
     }
 
     if (btn != 0) {
-        bloodwm_event_t ev = {
+        bloodline_event_t ev = {
             .kind = EV_POINTER_BUTTON,
+            .id = t ? t->id : 0,
             .a = btn,
             .b = (event->state == WL_POINTER_BUTTON_STATE_PRESSED) ? 1 : 0,
             .c = mod_held ? 1 : 0,
@@ -626,7 +889,7 @@ static void server_cursor_button(struct wl_listener *listener, void *data) {
 }
 
 static void server_cursor_axis(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, cursor_axis);
+    struct bloodline_backend *b = wl_container_of(listener, b, cursor_axis);
     struct wlr_pointer_axis_event *event = data;
     wlr_seat_pointer_notify_axis(
         b->seat, event->time_msec, event->orientation,
@@ -636,12 +899,12 @@ static void server_cursor_axis(struct wl_listener *listener, void *data) {
 
 static void server_cursor_frame(struct wl_listener *listener, void *data) {
     (void)data;
-    struct bloodwm_backend *b = wl_container_of(listener, b, cursor_frame);
+    struct bloodline_backend *b = wl_container_of(listener, b, cursor_frame);
     wlr_seat_pointer_notify_frame(b->seat);
 }
 
 static void server_new_input(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, new_input);
+    struct bloodline_backend *b = wl_container_of(listener, b, new_input);
     struct wlr_input_device *device = data;
     switch (device->type) {
         case WLR_INPUT_DEVICE_KEYBOARD:
@@ -661,7 +924,7 @@ static void server_new_input(struct wl_listener *listener, void *data) {
 }
 
 static void seat_request_cursor(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, request_cursor);
+    struct bloodline_backend *b = wl_container_of(listener, b, request_cursor);
     struct wlr_seat_pointer_request_set_cursor_event *event = data;
     if (b->seat->pointer_state.focused_client == event->seat_client) {
         wlr_cursor_set_surface(b->cursor, event->surface, event->hotspot_x, event->hotspot_y);
@@ -669,25 +932,26 @@ static void seat_request_cursor(struct wl_listener *listener, void *data) {
 }
 
 static void seat_request_set_selection(struct wl_listener *listener, void *data) {
-    struct bloodwm_backend *b = wl_container_of(listener, b, request_set_selection);
+    struct bloodline_backend *b = wl_container_of(listener, b, request_set_selection);
     struct wlr_seat_request_set_selection_event *event = data;
     wlr_seat_set_selection(b->seat, event->source, event->serial);
 }
 
 /* ==================== Public C FFI API ==================== */
 
-bloodwm_backend_t *bloodwm_backend_create(void) {
+bloodline_backend_t *bloodline_backend_create(void) {
+    signal(SIGPIPE, SIG_IGN);
     wlr_log_init(WLR_INFO, NULL);
 
-    struct bloodwm_backend *b = calloc(1, sizeof(*b));
+    struct bloodline_backend *b = calloc(1, sizeof(*b));
     if (!b) {
         return NULL;
     }
+    b->ipc_fd = -1;
     b->next_output_id = 1;
     b->next_window_id = 1;
 
-    // Default to Alt when nested inside another Wayland/X11 session so it doesn't clash with host Super.
-    const char *mod_env = getenv("BLOODWM_MOD");
+    const char *mod_env = getenv("BLOODLINE_MOD");
     if (mod_env && strcmp(mod_env, "alt") == 0) {
         b->mod_mask = WLR_MODIFIER_ALT;
     } else if (mod_env && strcmp(mod_env, "super") == 0) {
@@ -707,7 +971,6 @@ bloodwm_backend_t *bloodwm_backend_create(void) {
 
     b->wlr_backend = wlr_backend_autocreate(b->event_loop, NULL);
     if (!b->wlr_backend) {
-        fprintf(stderr, "bloodwm: failed to create wlr_backend\n");
         wl_display_destroy(b->display);
         free(b);
         return NULL;
@@ -715,7 +978,7 @@ bloodwm_backend_t *bloodwm_backend_create(void) {
 
     b->renderer = wlr_renderer_autocreate(b->wlr_backend);
     if (!b->renderer) {
-        fprintf(stderr, "bloodwm: failed to create wlr_renderer\n");
+        wlr_backend_destroy(b->wlr_backend);
         wl_display_destroy(b->display);
         free(b);
         return NULL;
@@ -724,23 +987,38 @@ bloodwm_backend_t *bloodwm_backend_create(void) {
 
     b->allocator = wlr_allocator_autocreate(b->wlr_backend, b->renderer);
     if (!b->allocator) {
-        fprintf(stderr, "bloodwm: failed to create wlr_allocator\n");
+        wlr_renderer_destroy(b->renderer);
+        wlr_backend_destroy(b->wlr_backend);
         wl_display_destroy(b->display);
         free(b);
         return NULL;
     }
 
+    // Core Wayland & verified safe desktop protocols
     wlr_compositor_create(b->display, 5, b->renderer);
     wlr_subcompositor_create(b->display);
     wlr_data_device_manager_create(b->display);
+    wlr_primary_selection_v1_device_manager_create(b->display);
+    wlr_fractional_scale_manager_v1_create(b->display, 1);
+    wlr_tearing_control_manager_v1_create(b->display, 1);
+    wlr_idle_inhibit_v1_create(b->display);
+    b->idle_notifier = wlr_idle_notifier_v1_create(b->display);
+
+    b->xdg_decoration_mgr = wlr_xdg_decoration_manager_v1_create(b->display);
+    b->new_toplevel_decoration.notify = handle_new_toplevel_decoration;
+    wl_signal_add(&b->xdg_decoration_mgr->events.new_toplevel_decoration, &b->new_toplevel_decoration);
 
     b->output_layout = wlr_output_layout_create(b->display);
+    b->output_layout_change.notify = handle_output_layout_change;
+    wl_signal_add(&b->output_layout->events.change, &b->output_layout_change);
+
     wl_list_init(&b->outputs);
     b->new_output.notify = server_new_output;
     wl_signal_add(&b->wlr_backend->events.new_output, &b->new_output);
 
     b->scene = wlr_scene_create();
     b->scene_layout = wlr_scene_attach_output_layout(b->scene, b->output_layout);
+    b->layer_background = wlr_scene_tree_create(&b->scene->tree);
     b->layer_tiled = wlr_scene_tree_create(&b->scene->tree);
     b->layer_floating = wlr_scene_tree_create(&b->scene->tree);
     b->layer_fullscreen = wlr_scene_tree_create(&b->scene->tree);
@@ -777,32 +1055,29 @@ bloodwm_backend_t *bloodwm_backend_create(void) {
     wl_signal_add(&b->seat->events.request_set_selection, &b->request_set_selection);
 
     b->socket = wl_display_add_socket_auto(b->display);
-    if (!b->socket) {
-        fprintf(stderr, "bloodwm: failed to add Wayland socket\n");
-        wlr_backend_destroy(b->wlr_backend);
-        wl_display_destroy(b->display);
-        free(b);
+    if (!b->socket || !wlr_backend_start(b->wlr_backend)) {
+        bloodline_backend_destroy(b);
         return NULL;
     }
 
-    if (!wlr_backend_start(b->wlr_backend)) {
-        fprintf(stderr, "bloodwm: failed to start wlr_backend\n");
-        wlr_backend_destroy(b->wlr_backend);
-        wl_display_destroy(b->display);
-        free(b);
-        return NULL;
+    b->ipc_fd = ipc_server_open(b->socket, b->ipc_path, sizeof(b->ipc_path));
+    if (b->ipc_fd >= 0) {
+        setenv("BLOODLINE_SOCKET", b->ipc_path, true);
     }
 
     setenv("WAYLAND_DISPLAY", b->socket, true);
-    fprintf(stderr, "bloodwm: listening on WAYLAND_DISPLAY=%s (mod=%s)\n",
-        b->socket, (b->mod_mask == WLR_MODIFIER_ALT) ? "Alt" : "Super");
+    fprintf(stderr, "bloodline: listening on WAYLAND_DISPLAY=%s (mod=%s, ipc=%s)\n",
+        b->socket,
+        (b->mod_mask == WLR_MODIFIER_ALT) ? "Alt" : "Super",
+        b->ipc_fd >= 0 ? b->ipc_path : "disabled");
     return b;
 }
 
-int32_t bloodwm_backend_poll_event(bloodwm_backend_t *backend, bloodwm_event_t *out_event, int32_t timeout_ms) {
+int32_t bloodline_backend_poll_event(bloodline_backend_t *backend, bloodline_event_t *out_event, int32_t timeout_ms) {
     if (!backend || !out_event || backend->should_quit) {
         return -1;
     }
+    reap_zombies();
     if (pop_event(backend, out_event)) {
         return 1;
     }
@@ -818,54 +1093,115 @@ int32_t bloodwm_backend_poll_event(bloodwm_backend_t *backend, bloodwm_event_t *
     return 0;
 }
 
-int32_t bloodwm_backend_apply_placements(
-    bloodwm_backend_t *backend,
-    const bloodwm_placement_t *placements,
+static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int32_t h, bool focused, bool fullscreen) {
+    if (!win->border_top || !win->border_bottom || !win->border_left || !win->border_right || !win->focus_tab) {
+        return;
+    }
+    if (fullscreen) {
+        wlr_scene_node_set_enabled(&win->border_top->node, false);
+        wlr_scene_node_set_enabled(&win->border_bottom->node, false);
+        wlr_scene_node_set_enabled(&win->border_left->node, false);
+        wlr_scene_node_set_enabled(&win->border_right->node, false);
+        wlr_scene_node_set_enabled(&win->focus_tab->node, false);
+        wlr_scene_node_set_position(&win->surface_tree->node, 0, 0);
+        return;
+    }
+
+    int32_t bw = BLOODLINE_BORDER_PX;
+    const float *col = focused ? COLOR_BORDER_ACTIVE : COLOR_BORDER_INACTIVE;
+
+    wlr_scene_node_set_enabled(&win->border_top->node, true);
+    wlr_scene_node_set_enabled(&win->border_bottom->node, true);
+    wlr_scene_node_set_enabled(&win->border_left->node, true);
+    wlr_scene_node_set_enabled(&win->border_right->node, true);
+
+    wlr_scene_rect_set_color(win->border_top, col);
+    wlr_scene_rect_set_color(win->border_bottom, col);
+    wlr_scene_rect_set_color(win->border_left, col);
+    wlr_scene_rect_set_color(win->border_right, col);
+
+    wlr_scene_node_set_position(&win->border_top->node, 0, 0);
+    wlr_scene_rect_set_size(win->border_top, w, bw);
+
+    wlr_scene_node_set_position(&win->border_bottom->node, 0, h > bw ? h - bw : 0);
+    wlr_scene_rect_set_size(win->border_bottom, w, bw);
+
+    wlr_scene_node_set_position(&win->border_left->node, 0, bw);
+    wlr_scene_rect_set_size(win->border_left, bw, h > 2 * bw ? h - 2 * bw : 1);
+
+    wlr_scene_node_set_position(&win->border_right->node, w > bw ? w - bw : 0, bw);
+    wlr_scene_rect_set_size(win->border_right, bw, h > 2 * bw ? h - 2 * bw : 1);
+
+    wlr_scene_node_set_enabled(&win->focus_tab->node, focused);
+    wlr_scene_node_set_position(&win->focus_tab->node, 8, -2);
+    wlr_scene_node_raise_to_top(&win->focus_tab->node);
+
+    wlr_scene_node_set_position(&win->surface_tree->node, bw, bw);
+}
+
+int32_t bloodline_backend_apply_placements(
+    bloodline_backend_t *backend,
+    const bloodline_placement_t *placements,
     size_t count
 ) {
     if (!backend) {
         return -1;
     }
 
-    // Hide all mapped toplevels first; visible placements below will re-enable them.
-    struct bloodwm_toplevel *t;
+    struct bloodline_toplevel *t;
     wl_list_for_each(t, &backend->toplevels, link) {
-        wlr_scene_node_set_enabled(&t->scene_tree->node, false);
-        wlr_xdg_toplevel_set_activated(t->xdg_toplevel, false);
+        wlr_scene_node_set_enabled(&t->frame_tree->node, false);
+        if (t->mapped && t->xdg_toplevel->base->initialized && t->last_activated) {
+            wlr_xdg_toplevel_set_activated(t->xdg_toplevel, false);
+            t->last_activated = false;
+        }
     }
 
     uint64_t new_focused = 0;
 
     for (size_t i = 0; i < count; i++) {
-        const bloodwm_placement_t *p = &placements[i];
-        struct bloodwm_toplevel *win = find_toplevel(backend, p->window_id);
-        if (!win || !win->mapped) {
+        const bloodline_placement_t *p = &placements[i];
+        struct bloodline_toplevel *win = find_toplevel(backend, p->window_id);
+        if (!win || !win->mapped || !win->xdg_toplevel->base->initialized) {
             continue;
         }
 
+        bool is_fs = (p->layer >= 2);
         struct wlr_scene_tree *target_layer = backend->layer_tiled;
         if (p->layer == 1) {
             target_layer = backend->layer_floating;
-        } else if (p->layer >= 2) {
+        } else if (is_fs) {
             target_layer = backend->layer_fullscreen;
         }
 
-        wlr_scene_node_reparent(&win->scene_tree->node, target_layer);
-        wlr_scene_node_set_enabled(&win->scene_tree->node, true);
-        wlr_scene_node_set_position(&win->scene_tree->node, p->rect.x, p->rect.y);
+        wlr_scene_node_reparent(&win->frame_tree->node, target_layer);
+        wlr_scene_node_set_enabled(&win->frame_tree->node, true);
+        wlr_scene_node_set_position(&win->frame_tree->node, p->rect.x, p->rect.y);
 
         int32_t w = (int32_t)p->rect.width;
         int32_t h = (int32_t)p->rect.height;
-        if (w != win->last_w || h != win->last_h) {
-            wlr_xdg_toplevel_set_size(win->xdg_toplevel, w, h);
-            win->last_w = w;
-            win->last_h = h;
+        update_toplevel_frame(win, w, h, p->focused, is_fs);
+
+        if (is_fs != win->last_fullscreen) {
+            wlr_xdg_toplevel_set_fullscreen(win->xdg_toplevel, is_fs);
+            win->last_fullscreen = is_fs;
+        }
+
+        int32_t cw = is_fs ? w : (w > 2 * BLOODLINE_BORDER_PX ? w - 2 * BLOODLINE_BORDER_PX : w);
+        int32_t ch = is_fs ? h : (h > 2 * BLOODLINE_BORDER_PX ? h - 2 * BLOODLINE_BORDER_PX : h);
+        if (cw != win->last_w || ch != win->last_h) {
+            wlr_xdg_toplevel_set_size(win->xdg_toplevel, cw, ch);
+            win->last_w = cw;
+            win->last_h = ch;
         }
 
         if (p->focused) {
             new_focused = win->id;
-            wlr_scene_node_raise_to_top(&win->scene_tree->node);
-            wlr_xdg_toplevel_set_activated(win->xdg_toplevel, true);
+            wlr_scene_node_raise_to_top(&win->frame_tree->node);
+            if (!win->last_activated) {
+                wlr_xdg_toplevel_set_activated(win->xdg_toplevel, true);
+                win->last_activated = true;
+            }
             struct wlr_keyboard *kb = wlr_seat_get_keyboard(backend->seat);
             if (kb) {
                 wlr_seat_keyboard_notify_enter(
@@ -886,11 +1222,47 @@ int32_t bloodwm_backend_apply_placements(
     return 0;
 }
 
-int32_t bloodwm_backend_close_window(bloodwm_backend_t *backend, uint64_t window_id) {
+static int32_t copy_str_to_buf(const char *src, uint8_t *buf, size_t cap) {
+    if (!src || !buf || cap == 0) {
+        return 0;
+    }
+    size_t len = strlen(src);
+    if (len > cap) {
+        len = cap;
+    }
+    memcpy(buf, src, len);
+    return (int32_t)len;
+}
+
+int32_t bloodline_backend_get_window_app_id(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint8_t *buf,
+    size_t cap
+) {
+    if (!backend) return 0;
+    struct bloodline_toplevel *win = find_toplevel(backend, window_id);
+    if (!win || !win->xdg_toplevel) return 0;
+    return copy_str_to_buf(win->xdg_toplevel->app_id, buf, cap);
+}
+
+int32_t bloodline_backend_get_window_title(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint8_t *buf,
+    size_t cap
+) {
+    if (!backend) return 0;
+    struct bloodline_toplevel *win = find_toplevel(backend, window_id);
+    if (!win || !win->xdg_toplevel) return 0;
+    return copy_str_to_buf(win->xdg_toplevel->title, buf, cap);
+}
+
+int32_t bloodline_backend_close_window(bloodline_backend_t *backend, uint64_t window_id) {
     if (!backend) {
         return -1;
     }
-    struct bloodwm_toplevel *win = find_toplevel(backend, window_id);
+    struct bloodline_toplevel *win = find_toplevel(backend, window_id);
     if (!win) {
         return 0;
     }
@@ -898,9 +1270,73 @@ int32_t bloodwm_backend_close_window(bloodwm_backend_t *backend, uint64_t window
     return 0;
 }
 
-int32_t bloodwm_backend_spawn_terminal(void) {
+// Parse command string into argv[] without invoking a shell (safe for .desktop Exec entries).
+static int parse_argv(char *buf, char **argv, int max_args) {
+    int argc = 0;
+    char *p = buf;
+    while (*p && argc < max_args - 1) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        char quote = 0;
+        if (*p == '"' || *p == '\'') {
+            quote = *p++;
+        }
+        argv[argc++] = p;
+        char *dst = p;
+        while (*p) {
+            if (quote) {
+                if (*p == '\\' && p[1]) {
+                    p++;
+                    *dst++ = *p++;
+                } else if (*p == quote) {
+                    p++;
+                    break;
+                } else {
+                    *dst++ = *p++;
+                }
+            } else if (*p == ' ' || *p == '\t') {
+                p++;
+                break;
+            } else if (*p == '\\' && p[1]) {
+                p++;
+                *dst++ = *p++;
+            } else {
+                *dst++ = *p++;
+            }
+        }
+        *dst = '\0';
+    }
+    argv[argc] = NULL;
+    return argc;
+}
+
+int32_t bloodline_backend_spawn_cmd(const uint8_t *cmd, size_t len) {
+    if (!cmd || len == 0 || len >= 1024) {
+        return -1;
+    }
+    char buf[1024];
+    memcpy(buf, cmd, len);
+    buf[len] = '\0';
+
+    char *argv[64];
+    int argc = parse_argv(buf, argv, 64);
+    if (argc <= 0) {
+        return -1;
+    }
+
     pid_t pid = fork();
     if (pid == 0) {
+        setsid();
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    return pid > 0 ? 0 : -1;
+}
+
+int32_t bloodline_backend_spawn_terminal(void) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
         const char *terms[] = { "foot", "alacritty", "kitty", "ptyxis", "gnome-terminal", "weston-terminal", "xterm", NULL };
         for (int i = 0; terms[i]; i++) {
             execlp(terms[i], terms[i], (char *)NULL);
@@ -910,17 +1346,180 @@ int32_t bloodwm_backend_spawn_terminal(void) {
     return pid > 0 ? 0 : -1;
 }
 
-void bloodwm_backend_destroy(bloodwm_backend_t *backend) {
+void bloodline_backend_destroy(bloodline_backend_t *backend) {
     if (!backend) {
         return;
     }
-    wl_display_destroy_clients(backend->display);
-    wlr_scene_node_destroy(&backend->scene->tree.node);
-    wlr_xcursor_manager_destroy(backend->cursor_mgr);
-    wlr_cursor_destroy(backend->cursor);
-    wlr_allocator_destroy(backend->allocator);
-    wlr_renderer_destroy(backend->renderer);
-    wlr_backend_destroy(backend->wlr_backend);
-    wl_display_destroy(backend->display);
+    if (backend->ipc_fd >= 0) {
+        close(backend->ipc_fd);
+        if (backend->ipc_path[0]) {
+            unlink(backend->ipc_path);
+        }
+    }
+    if (backend->display) {
+        wl_display_destroy_clients(backend->display);
+    }
+
+    if (backend->cursor_motion.link.prev) wl_list_remove(&backend->cursor_motion.link);
+    if (backend->cursor_motion_absolute.link.prev) wl_list_remove(&backend->cursor_motion_absolute.link);
+    if (backend->cursor_button.link.prev) wl_list_remove(&backend->cursor_button.link);
+    if (backend->cursor_axis.link.prev) wl_list_remove(&backend->cursor_axis.link);
+    if (backend->cursor_frame.link.prev) wl_list_remove(&backend->cursor_frame.link);
+    if (backend->new_input.link.prev) wl_list_remove(&backend->new_input.link);
+    if (backend->new_output.link.prev) wl_list_remove(&backend->new_output.link);
+    if (backend->output_layout_change.link.prev) wl_list_remove(&backend->output_layout_change.link);
+    if (backend->new_xdg_toplevel.link.prev) wl_list_remove(&backend->new_xdg_toplevel.link);
+    if (backend->new_xdg_popup.link.prev) wl_list_remove(&backend->new_xdg_popup.link);
+    if (backend->new_toplevel_decoration.link.prev) wl_list_remove(&backend->new_toplevel_decoration.link);
+    if (backend->request_cursor.link.prev) wl_list_remove(&backend->request_cursor.link);
+    if (backend->request_set_selection.link.prev) wl_list_remove(&backend->request_set_selection.link);
+
+    if (backend->cursor_mgr) wlr_xcursor_manager_destroy(backend->cursor_mgr);
+    if (backend->cursor) wlr_cursor_destroy(backend->cursor);
+    if (backend->allocator) wlr_allocator_destroy(backend->allocator);
+    if (backend->renderer) wlr_renderer_destroy(backend->renderer);
+    if (backend->wlr_backend) wlr_backend_destroy(backend->wlr_backend);
+    if (backend->display) wl_display_destroy(backend->display);
+    if (backend->scene) wlr_scene_node_destroy(&backend->scene->tree.node);
     free(backend);
+}
+
+/* ==================== Unix Domain Socket IPC ==================== */
+
+int32_t bloodline_ipc_poll_request(
+    bloodline_backend_t *backend,
+    uint8_t *out_buf,
+    size_t cap,
+    int32_t *out_client_fd
+) {
+    if (!backend || backend->ipc_fd < 0 || !out_buf || cap == 0 || !out_client_fd) {
+        return 0;
+    }
+    *out_client_fd = -1;
+    int cfd = accept4(backend->ipc_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    if (cfd < 0) {
+        return 0;
+    }
+
+    // Verify peer UID matches compositor owner
+    struct ucred cred;
+    socklen_t cred_len = sizeof(cred);
+    if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) < 0 || cred.uid != getuid()) {
+        close(cfd);
+        return 0;
+    }
+
+    // Nonblocking short bounded read (up to 10ms across retries)
+    size_t total = 0;
+    for (int attempt = 0; attempt < 10 && total < cap; attempt++) {
+        ssize_t n = recv(cfd, out_buf + total, cap - total, 0);
+        if (n > 0) {
+            total += (size_t)n;
+            if (memchr(out_buf, '\n', total) != NULL) {
+                break;
+            }
+        } else if (n == 0) {
+            break;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            if (total > 0) break;
+            struct timespec ts = { .tv_sec = 0, .tv_nsec = 1000000 };
+            nanosleep(&ts, NULL);
+        } else {
+            close(cfd);
+            return 0;
+        }
+    }
+
+    if (total == 0) {
+        close(cfd);
+        return 0;
+    }
+    *out_client_fd = cfd;
+    return (int32_t)total;
+}
+
+int32_t bloodline_ipc_reply(int32_t client_fd, const uint8_t *data, size_t len) {
+    if (client_fd < 0) {
+        return -1;
+    }
+    if (data && len > 0) {
+        size_t sent = 0;
+        for (int attempt = 0; attempt < 20 && sent < len; attempt++) {
+            ssize_t n = send(client_fd, data + sent, len - sent, MSG_NOSIGNAL);
+            if (n > 0) {
+                sent += (size_t)n;
+            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                struct timespec ts = { .tv_sec = 0, .tv_nsec = 1000000 };
+                nanosleep(&ts, NULL);
+            } else {
+                break;
+            }
+        }
+    }
+    close(client_fd);
+    return 0;
+}
+
+int32_t bloodline_ipc_client_send(
+    const uint8_t *req,
+    size_t req_len,
+    uint8_t *resp_buf,
+    size_t resp_cap
+) {
+    if (!req || req_len == 0 || !resp_buf || resp_cap == 0) {
+        return -1;
+    }
+    char path[108];
+    const char *explicit_sock = getenv("BLOODLINE_SOCKET");
+    if (explicit_sock && explicit_sock[0] && strlen(explicit_sock) < sizeof(path)) {
+        memcpy(path, explicit_sock, strlen(explicit_sock) + 1);
+    } else {
+        const char *wl_disp = getenv("WAYLAND_DISPLAY");
+        if (!build_ipc_socket_path(wl_disp ? wl_disp : "wayland-0", path, sizeof(path))) {
+            return -1;
+        }
+    }
+
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(path) >= sizeof(addr.sun_path)) {
+        close(fd);
+        return -1;
+    }
+    memcpy(addr.sun_path, path, strlen(path) + 1);
+
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        return -1;
+    }
+
+    size_t sent = 0;
+    while (sent < req_len) {
+        ssize_t n = send(fd, req + sent, req_len - sent, MSG_NOSIGNAL);
+        if (n <= 0) {
+            close(fd);
+            return -1;
+        }
+        sent += (size_t)n;
+    }
+    shutdown(fd, SHUT_WR);
+
+    size_t total = 0;
+    while (total < resp_cap) {
+        ssize_t n = recv(fd, resp_buf + total, resp_cap - total, 0);
+        if (n <= 0) break;
+        total += (size_t)n;
+    }
+    close(fd);
+    return (int32_t)total;
 }

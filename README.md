@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="bloodwm mark — a crimson lowercase b built from three window tiles" width="72" height="72" />
+  <img src="assets/logo.svg" alt="bloodline mark — a crimson lowercase b built from three window tiles" width="72" height="72" />
 </p>
 
-<h1 align="center">bloodwm</h1>
+<h1 align="center">bloodline</h1>
 
 <p align="center"><strong>Focus leaves a trace.</strong></p>
 
@@ -17,7 +17,7 @@
 
 ---
 
-## Why bloodwm?
+## Why bloodline?
 
 * **Deterministic, memory-safe core:** All window policy, layouts, workspaces, window rules, groups, and submaps live in pure Blood ([wm.blood](wm.blood), [layout.blood](layout.blood), [rules.blood](rules.blood)) — no GC pauses, no C memory corruption in WM state, and every transition is unit-tested on both Blood's VM and native runner.
 * **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` event/placement ABI.
@@ -29,6 +29,17 @@
 * **Hybrid layouts:** Master–Stack, Dwindle (BSP), Columns, and Monocle with configurable inner/outer gaps.
 * **Multi-monitor & workspaces:** Independent outputs, dynamic workspaces (`1..=99`), Hyprland-style cross-monitor workspace switching, and special scratchpad workspace (`0`).
 * **Window policy:** Directional focus & swap, interactive `Mod+LMB` move / `Mod+RMB` resize, declarative window rules (auto-float, size, center, pin), tabbed window groups, and modal resize submap.
+
+## Blood-Native Desktop Suite
+
+Everything in `bloodline` is written in Blood (zero Python/shell glue, shared `Obsidian & Crimson` theme and IPC types):
+
+* **`bloodline`** ([main.blood](main.blood)) — Hybrid Wayland compositor (`wlroots-0.20` C FFI bridge, Obsidian & Crimson borders + focus tab, `xdg-decoration`, `primary-selection`, `data-control`, `screencopy`, `idle-notify`/`inhibit`, `fractional-scale`, `output-management`, `tearing-control`, `session-lock`, Pulse animator, redacted decision trace).
+* **`blctl`** ([ctl.blood](ctl.blood)) — Live Unix-socket IPC controller, config validator (`blctl config check`), and offline deterministic trace replayer (`blctl replay-demo`).
+* **`bloodline-launcher`** ([launcher.blood](launcher.blood)) — Fuzzy command palette & XDG `.desktop` app launcher with built-in Blood ecosystem entries (`Bloodshot`, `Blood Transfusion`, `Blood Browser`, and live WM actions).
+* **`bloodline-files`** ([files.blood](files.blood)) — Pure Blood file manager (`list`, `find`, `preview`, `cp`, `mv`, `mkdir`, `rm`) using Blood's typed `std.sys.Fs` effect.
+* **`bloodline-bar`** ([bar.blood](bar.blood)) — Obsidian & Crimson workspace strip and decision-trace HUD connected to `bloodline` over IPC.
+* **`site/`** — Gothic editorial landing site (`site/index.html`) with interactive Dwindle/Master–Stack/Pulse/Inspector demos.
 
 ## Architecture
 
@@ -59,18 +70,18 @@ blood test
 blood build
 
 # Run nested Wayland compositor (uses Alt as Mod when nested, Super on TTY)
-./bloodwm
+./bloodline
 
 # Or run the pure-Blood layout summary demo without a display
-./bloodwm --demo
+./bloodline --demo
 
 # Headless smoke test
-WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodwm
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodline
 ```
 
 ## Default Keybinds
 
-(`Mod` defaults to **`Alt`** when nested inside an existing Wayland/X11 session, and **`Super`** on bare TTY. Override with `BLOODWM_MOD=super` or `BLOODWM_MOD=alt`.)
+(`Mod` defaults to **`Alt`** when nested inside an existing Wayland/X11 session, and **`Super`** on bare TTY. Override with `BLOODLINE_MOD=super` or `BLOODLINE_MOD=alt`.)
 
 | Binding | Action |
 | --- | --- |
@@ -85,4 +96,4 @@ WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodwm
 | `Mod + Shift + 1..9` | Move focused window to workspace |
 | `Mod + O` | Focus next monitor |
 | `Mod + LMB` / `Mod + RMB` drag | Move / resize window |
-| `Mod + Esc` or `Mod + Shift + E` | Quit `bloodwm` |
+| `Mod + Esc` or `Mod + Shift + E` | Quit `bloodline` |

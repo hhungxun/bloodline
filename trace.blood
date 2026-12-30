@@ -1,0 +1,132 @@
+namespace bloodline.trace
+
+/// Redacted decision-trace entry ("Focus leaves a trace.").
+/// Never retains private titles, raw keystrokes, clipboard data, or pixels.
+@derive(Eq, Show)
+pub struct TraceEntry {
+    pub seq: u64
+    pub event_kind: str
+    pub window_id: u64
+    pub detail: str
+    pub workspace: u8
+    pub focused_after: Option<u64>
+}
+
+/// Bounded in-memory decision history cleared on session lock.
+pub struct TraceLog {
+    pub next_seq: u64
+    pub max_entries: u64
+    pub entries: Vec<TraceEntry>
+}
+
+pub fn TraceLog.new(max_entries: u64) -> TraceLog {
+    TraceLog {
+        next_seq: 1,
+        max_entries: if max_entries == 0 { 128 } else { max_entries },
+        entries: [],
+    }
+}
+
+pub fn TraceLog.record(
+    mut log: TraceLog,
+    event_kind: str,
+    window_id: u64,
+    detail: str,
+    workspace: u8,
+    focused_after: Option<u64>,
+) {
+    let seq = log.next_seq
+    log.next_seq += 1
+    if log.entries.len() >= log.max_entries {
+        let kept: Vec<TraceEntry> = []
+        let first = true
+        let old = std.mem.take(mut log.entries)
+        for e in move old {
+            if first {
+                first = false
+            } else {
+                kept.push(move e)
+            }
+        }
+        log.entries = kept
+    }
+    log.entries.push(TraceEntry {
+        seq,
+        event_kind: event_kind.clone(),
+        window_id,
+        detail: detail.clone(),
+        workspace,
+        focused_after,
+    })
+}
+
+/// Clear all trace history (called on session lock).
+pub fn TraceLog.clear(mut log: TraceLog) {
+    log.entries = []
+}
+
+/// Render the redacted inspector view from `BRAND.md`.
+pub fn TraceLog.format_inspector(log: TraceLog, max_rows: u64) -> str {
+    if log.entries.is_empty() {
+        return "bloodline inspector — no recorded decisions\n"
+    }
+    let out = "bloodline inspector — Focus leaves a trace (${log.entries.len()} entries)\n"
+    let start: u64 = if log.entries.len() > max_rows { log.entries.len() - max_rows } else { 0 }
+    for i in start..log.entries.len() {
+        let e = log.entries[i]
+        let foc = match e.focused_after {
+            .Some(id) => "win ${id}"
+            .None => "none"
+        }
+        out.push("  #${e.seq}  ${e.event_kind}  win ${e.window_id}  ws=${e.workspace}  focus=${foc}  (${e.detail})\n")
+    }
+    out
+}
+
+/// Serialize the redacted trace log as JSON for `blctl trace export`.
+pub fn TraceLog.to_json(log: TraceLog) -> str {
+    let out = "{\"schema\":\"bloodline.trace.v1\",\"entries\":["
+    for i in 0..log.entries.len() {
+        let e = log.entries[i]
+        if i > 0 {
+            out.push(",")
+        }
+        let foc = match e.focused_after {
+            .Some(id) => "${id}"
+            .None => "null"
+        }
+        let kind_esc = bloodline.ipc.json_escape(e.event_kind)
+        let det_esc = bloodline.ipc.json_escape(e.detail)
+        out.push("{\"seq\":${e.seq},\"kind\":\"${kind_esc}\",\"win\":${e.window_id},\"ws\":${e.workspace},\"focused\":${foc},\"detail\":\"${det_esc}\"}")
+    }
+    out.push("]}")
+    out
+}
+
+/// Result of offline deterministic replay against a detached `WmState`.
+@derive(Copy, Eq, Show)
+pub struct ReplaySummary {
+    pub events_replayed: u64
+    pub final_workspace: u8
+    pub final_focused: Option<u64>
+    pub visible_windows: u64
+}
+
+/// Replay a recorded sequence of `CompositorEvent`s offline with zero live effects.
+pub fn replay_offline(
+    initial_area: bloodline.types.Rect,
+    events: Vec<bloodline.types.CompositorEvent>,
+) -> ReplaySummary {
+    let wm = bloodline.wm.WmState.new(initial_area)
+    let count: u64 = 0
+    for ev in events {
+        let _ = wm.handle_event(ev)
+        count += 1
+    }
+    ReplaySummary {
+        events_replayed: count,
+        final_workspace: wm.active_workspace,
+        final_focused: wm.focused,
+        visible_windows: wm.placements().len(),
+    }
+}

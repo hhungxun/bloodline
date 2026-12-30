@@ -1,8 +1,8 @@
-namespace bloodwm.layout
+namespace bloodline.layout
 
 /// Compute tiled geometry for `count` windows inside `area` according to `cfg`.
-pub fn compute(area: bloodwm.types.Rect, count: u64, cfg: bloodwm.types.LayoutConfig) -> Vec<bloodwm.types.Rect> {
-    let out: Vec<bloodwm.types.Rect> = []
+pub fn compute(area: bloodline.types.Rect, count: u64, cfg: bloodline.types.LayoutConfig) -> Vec<bloodline.types.Rect> {
+    let out: Vec<bloodline.types.Rect> = []
     if count == 0 || area.is_empty() {
         return out
     }
@@ -25,16 +25,17 @@ pub fn compute(area: bloodwm.types.Rect, count: u64, cfg: bloodwm.types.LayoutCo
     }
 }
 
-priv fn inset_rect(area: bloodwm.types.Rect, gap: u32) -> bloodwm.types.Rect {
-    let twice = gap * 2
-    if area.width <= twice || area.height <= twice {
-        return bloodwm.types.Rect.new(area.x, area.y, 0, 0)
+priv fn inset_rect(area: bloodline.types.Rect, gap: u32) -> bloodline.types.Rect {
+    let twice: u64 = gap.to_u64() * 2
+    if area.width.to_u64() <= twice || area.height.to_u64() <= twice {
+        return bloodline.types.Rect.new(area.x, area.y, 0, 0)
     }
-    bloodwm.types.Rect.new(
+    let twice_u32 = twice.to_u32()
+    bloodline.types.Rect.new(
         area.x + gap.to_i32(),
         area.y + gap.to_i32(),
-        area.width - twice,
-        area.height - twice,
+        area.width - twice_u32,
+        area.height - twice_u32,
     )
 }
 
@@ -42,11 +43,11 @@ priv fn inset_rect(area: bloodwm.types.Rect, gap: u32) -> bloodwm.types.Rect {
 /// Each window takes the first half of the remaining region along its longer axis,
 /// spiraling into progressively smaller splits.
 priv fn layout_dwindle(
-    area: bloodwm.types.Rect,
+    area: bloodline.types.Rect,
     count: u64,
-    cfg: bloodwm.types.LayoutConfig,
-) -> Vec<bloodwm.types.Rect> {
-    let out: Vec<bloodwm.types.Rect> = []
+    cfg: bloodline.types.LayoutConfig,
+) -> Vec<bloodline.types.Rect> {
+    let out: Vec<bloodline.types.Rect> = []
     if count == 1 {
         out.push(area)
         return out
@@ -68,8 +69,8 @@ priv fn layout_dwindle(
                 let usable = rem.width - gap
                 let left_w = (usable * pct) / 100
                 let right_w = usable - left_w
-                out.push(bloodwm.types.Rect.new(rem.x, rem.y, left_w, rem.height))
-                rem = bloodwm.types.Rect.new(
+                out.push(bloodline.types.Rect.new(rem.x, rem.y, left_w, rem.height))
+                rem = bloodline.types.Rect.new(
                     rem.x + (left_w + gap).to_i32(),
                     rem.y,
                     right_w,
@@ -84,8 +85,8 @@ priv fn layout_dwindle(
                 let usable = rem.height - gap
                 let top_h = (usable * pct) / 100
                 let bot_h = usable - top_h
-                out.push(bloodwm.types.Rect.new(rem.x, rem.y, rem.width, top_h))
-                rem = bloodwm.types.Rect.new(
+                out.push(bloodline.types.Rect.new(rem.x, rem.y, rem.width, top_h))
+                rem = bloodline.types.Rect.new(
                     rem.x,
                     rem.y + (top_h + gap).to_i32(),
                     rem.width,
@@ -97,13 +98,13 @@ priv fn layout_dwindle(
     out
 }
 
-priv fn layout_columns(area: bloodwm.types.Rect, count: u64, gap: u32) -> Vec<bloodwm.types.Rect> {
-    let out: Vec<bloodwm.types.Rect> = []
+priv fn layout_columns(area: bloodline.types.Rect, count: u64, gap: u32) -> Vec<bloodline.types.Rect> {
+    let out: Vec<bloodline.types.Rect> = []
     let n = count.to_u32()
     let total_gap = if n > 1 { gap * (n - 1) } else { 0 }
     if area.width <= total_gap {
         for _ in 0..count {
-            out.push(bloodwm.types.Rect.new(area.x, area.y, 1, area.height))
+            out.push(bloodline.types.Rect.new(area.x, area.y, 1, area.height))
         }
         return out
     }
@@ -116,19 +117,19 @@ priv fn layout_columns(area: bloodwm.types.Rect, count: u64, gap: u32) -> Vec<bl
     for i in 0..count {
         let extra: u32 = if i.to_u32() < rem { 1 } else { 0 }
         let w = base_w + extra
-        out.push(bloodwm.types.Rect.new(cur_x, area.y, w, area.height))
+        out.push(bloodline.types.Rect.new(cur_x, area.y, w, area.height))
         cur_x += (w + gap).to_i32()
     }
     out
 }
 
-priv fn layout_stack_vertical(area: bloodwm.types.Rect, count: u64, gap: u32) -> Vec<bloodwm.types.Rect> {
-    let out: Vec<bloodwm.types.Rect> = []
+priv fn layout_stack_vertical(area: bloodline.types.Rect, count: u64, gap: u32) -> Vec<bloodline.types.Rect> {
+    let out: Vec<bloodline.types.Rect> = []
     let n = count.to_u32()
     let total_gap = if n > 1 { gap * (n - 1) } else { 0 }
     if area.height <= total_gap {
         for _ in 0..count {
-            out.push(bloodwm.types.Rect.new(area.x, area.y, area.width, 1))
+            out.push(bloodline.types.Rect.new(area.x, area.y, area.width, 1))
         }
         return out
     }
@@ -141,17 +142,17 @@ priv fn layout_stack_vertical(area: bloodwm.types.Rect, count: u64, gap: u32) ->
     for i in 0..count {
         let extra: u32 = if i.to_u32() < rem { 1 } else { 0 }
         let h = base_h + extra
-        out.push(bloodwm.types.Rect.new(area.x, cur_y, area.width, h))
+        out.push(bloodline.types.Rect.new(area.x, cur_y, area.width, h))
         cur_y += (h + gap).to_i32()
     }
     out
 }
 
 priv fn layout_master_stack(
-    area: bloodwm.types.Rect,
+    area: bloodline.types.Rect,
     count: u64,
-    cfg: bloodwm.types.LayoutConfig,
-) -> Vec<bloodwm.types.Rect> {
+    cfg: bloodline.types.LayoutConfig,
+) -> Vec<bloodline.types.Rect> {
     let masters_cfg: u64 = if cfg.master_count == 0 { 1 } else { cfg.master_count.to_u64() }
     if count <= masters_cfg {
         return layout_stack_vertical(area, count, cfg.inner_gap)
@@ -167,8 +168,8 @@ priv fn layout_master_stack(
     let master_w = (usable_w * pct) / 100
     let stack_w = usable_w - master_w
 
-    let master_area = bloodwm.types.Rect.new(area.x, area.y, master_w, area.height)
-    let stack_area = bloodwm.types.Rect.new(
+    let master_area = bloodline.types.Rect.new(area.x, area.y, master_w, area.height)
+    let stack_area = bloodline.types.Rect.new(
         area.x + (master_w + gap).to_i32(),
         area.y,
         stack_w,
@@ -178,7 +179,7 @@ priv fn layout_master_stack(
     let master_rects = layout_stack_vertical(master_area, masters_cfg, gap)
     let stack_rects = layout_stack_vertical(stack_area, count - masters_cfg, gap)
 
-    let out: Vec<bloodwm.types.Rect> = []
+    let out: Vec<bloodline.types.Rect> = []
     for r in master_rects {
         out.push(r)
     }

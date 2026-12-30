@@ -1,8 +1,8 @@
-namespace bloodwm
+namespace bloodline
 
-pub fn format_summary(s: bloodwm.wm.WmState) -> str {
+pub fn format_summary(s: bloodline.wm.WmState) -> str {
     let ps = s.placements()
-    let out = "bloodwm (Wayland hybrid compositor) — workspace ${s.active_workspace}, ${ps.len()} window(s)\n"
+    let out = "bloodline (Wayland hybrid compositor) — workspace ${s.active_workspace}, ${ps.len()} window(s)\n"
     for p in ps {
         let layer_name = match p.layer {
             0 => "tiled"
@@ -16,8 +16,8 @@ pub fn format_summary(s: bloodwm.wm.WmState) -> str {
 }
 
 priv fn run_demo() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let area = bloodwm.types.Rect.new(0, 0, 1920, 1080)
-    let wm = bloodwm.wm.WmState.new(area)
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
+    let wm = bloodline.wm.WmState.new(area)
     let _ = wm.add_window("alacritty", "Alacritty", .Tiled)
     let _ = wm.add_window("helix", "hx", .Tiled)
     let temp = wm.add_window("splash", "splash", .Floating)
@@ -28,32 +28,157 @@ priv fn run_demo() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out(format_summary(wm))?
 }
 
-priv fn run_compositor() needs { bloodwm.ffi.WaylandBackend, std.sys.Stdio } {
-    let .Some(backend) = bloodwm.ffi.WaylandBackend.create() else {
-        std.sys.Stdio.eprintln("bloodwm: failed to initialize Wayland/wlroots backend")
+priv fn read_meta_string(
+    backend: bloodline.ffi.BackendHandle,
+    win_id: u64,
+    is_title: bool,
+) -> str needs { bloodline.ffi.WaylandBackend } {
+    let buf: Vec<u8> = []
+    for _ in 0..256 {
+        buf.push(0)
+    }
+    let n = if is_title {
+        bloodline.ffi.WaylandBackend.get_window_title(backend, win_id, mut buf.view_of_mut())
+    } else {
+        bloodline.ffi.WaylandBackend.get_window_app_id(backend, win_id, mut buf.view_of_mut())
+    }
+    if n <= 0 {
+        return ""
+    }
+    std.text.from_utf8_lossy(buf[0..n.to_u64()])
+}
+
+priv fn load_config_into(
+    mut wm: bloodline.wm.WmState,
+    mut animator: bloodline.anim.Animator,
+    run_exec_once: bool,
+) needs { bloodline.ffi.WaylandBackend, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let cfg_path = match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(dir) => "${dir}/bloodline/bloodline.conf"
+        .None => match std.sys.Env.var("HOME") {
+            .Some(home) => "${home}/.config/bloodline/bloodline.conf"
+            .None => "bloodline.conf"
+        }
+    }
+    let text = try {
+        std.sys.Fs.read_text(cfg_path)?
+    } catch {
+        std.sys.IoError { .. } => { return }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("bloodline config error (${cfg_path}): invalid UTF-8")
+            return
+        }
+    }
+    let parsed = bloodline.config.parse(text)
+    if parsed.ok {
+        animator.reduced_motion = parsed.config.reduced_motion
+        bloodline.config.apply_to_state(parsed.config, mut wm)
+        if run_exec_once {
+            for cmd in parsed.config.exec_once {
+                let _ = bloodline.ffi.WaylandBackend.spawn_cmd(cmd)
+            }
+        }
+        std.sys.Stdio.eprintln("bloodline: loaded config from ${cfg_path}")
+    } else {
+        for err in parsed.errors {
+            std.sys.Stdio.eprintln("bloodline config error (${cfg_path}): ${err}")
+        }
+    }
+}
+
+priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    let .Some(backend) = bloodline.ffi.WaylandBackend.create() else {
+        std.sys.Stdio.eprintln("bloodline: failed to initialize Wayland/wlroots backend")
         return
     }
-    defer bloodwm.ffi.WaylandBackend.destroy(backend)
+    defer bloodline.ffi.WaylandBackend.destroy(backend)
 
-    // Start with a fallback monitor; real outputs arrive via EV_OUTPUT_ADDED.
-    let wm = bloodwm.wm.WmState.new(bloodwm.types.Rect.new(0, 0, 1280, 720))
-    let ev = bloodwm.types.CompositorEvent { kind: 0, id: 0, a: 0, b: 0, c: 0, d: 0 }
+    let wm = bloodline.wm.WmState.new(bloodline.types.Rect.new(0, 0, 1280, 720))
+    let trace = bloodline.trace.TraceLog.new(256)
+    let animator = bloodline.anim.Animator.new(false)
+    let prev_focused: Option<u64> = .None
+    load_config_into(mut wm, mut animator, true)
+
+    let ev = bloodline.types.CompositorEvent { kind: 0, id: 0, a: 0, b: 0, c: 0, d: 0 }
+    let ipc_buf: Vec<u8> = []
+    for _ in 0..4096 {
+        ipc_buf.push(0)
+    }
 
     loop {
-        let rc = bloodwm.ffi.WaylandBackend.poll_event(backend, mut ev, 16)
+        let now_ms = std.perf.now_ns() / 1_000_000
+        let poll_ms: i32 = if animator.has_active(now_ms) { 8 } else { 16 }
+        // 1. Poll Wayland / wlroots events
+        let rc = bloodline.ffi.WaylandBackend.poll_event(backend, mut ev, poll_ms)
         if rc < 0 {
             break
         }
         if rc > 0 {
-            let cmd = wm.handle_event(ev)
-            let ps = wm.placements()
-            let _ = bloodwm.ffi.WaylandBackend.apply_placements(backend, ps.view_of())
+            let cmd: bloodline.types.WmCommand = if ev.kind == 3 {
+                // WindowMapped: snapshot real app_id and title so WindowRules match real Wayland apps
+                let app_id = read_meta_string(backend, ev.id, false)
+                let title = read_meta_string(backend, ev.id, true)
+                let mode: bloodline.types.WindowMode = if ev.a != 0 { .Floating } else { .Tiled }
+                wm.add_window_with_id(ev.id, title, app_id, mode)
+                trace.record("window.mapped", ev.id, "rules evaluated", wm.active_workspace, wm.focused)
+                .None
+            } else {
+                let c = wm.handle_event(ev)
+                if ev.kind == 4 {
+                    animator.remove(ev.id)
+                    trace.record("window.unmapped", ev.id, "removed", wm.active_workspace, wm.focused)
+                } else if ev.kind == 5 {
+                    trace.record("key.action", 0, "code=${ev.a}", wm.active_workspace, wm.focused)
+                }
+                c
+            }
+
+            let step_ms = std.perf.now_ns() / 1_000_000
+            if wm.focused != prev_focused {
+                prev_focused = wm.focused
+                if wm.focused is .Some(fid) {
+                    animator.trigger_focus_pulse(fid, step_ms)
+                    let _ = animator.focus_pulse_progress(fid, step_ms)
+                }
+            }
+            let animated = animator.apply_to_placements(wm.placements(), step_ms)
+            let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
             match cmd {
                 .CloseWindow(id) => {
-                    let _ = bloodwm.ffi.WaylandBackend.close_window(backend, id)
+                    let _ = bloodline.ffi.WaylandBackend.close_window(backend, id)
                 }
                 .SpawnTerminal => {
-                    let _ = bloodwm.ffi.WaylandBackend.spawn_terminal()
+                    let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
+                }
+                .Quit => {
+                    break
+                }
+                .None => {}
+            }
+        } else if animator.has_active(now_ms) {
+            let animated = animator.apply_to_placements(wm.placements(), now_ms)
+            let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
+        }
+
+        // 2. Poll Unix domain socket IPC (blctl / bloodline-bar)
+        let client_fd: i32 = -1
+        let n = bloodline.ffi.WaylandBackend.ipc_poll_request(backend, mut ipc_buf.view_of_mut(), mut client_fd)
+        if n > 0 && client_fd >= 0 {
+            let req = std.text.from_utf8_lossy(ipc_buf[0..n.to_u64()])
+            let outcome = bloodline.ipc.handle_request(req, mut wm, mut trace)
+            if outcome.reload_requested {
+                load_config_into(mut wm, mut animator, false)
+            }
+            let ipc_ms = std.perf.now_ns() / 1_000_000
+            let animated = animator.apply_to_placements(wm.placements(), ipc_ms)
+            let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
+            let _ = bloodline.ffi.WaylandBackend.ipc_reply(client_fd, outcome.reply)
+            match outcome.cmd {
+                .CloseWindow(id) => {
+                    let _ = bloodline.ffi.WaylandBackend.close_window(backend, id)
+                }
+                .SpawnTerminal => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
                 }
                 .Quit => {
                     break
@@ -70,7 +195,7 @@ pub fn main() fails { std.sys.IoError } {
         if args.len() > 0 && args[0] == "--demo" {
             run_demo()?
         } else {
-            provide { bloodwm.ffi.WaylandBackend } {
+            provide { bloodline.ffi.WaylandBackend } {
                 run_compositor()
             }
         }

@@ -1,13 +1,13 @@
-# bloodwm roadmap
+# bloodline roadmap
 
-**v1.0.0 means you can log into bloodwm, work across two displays, share a screen,
+**v1.0.0 means you can log into bloodline, work across two displays, share a screen,
 lock the machine, resume and keep working.** You can also ask why a window moved
 and replay the answer without touching the live session.
 
 The target is a Hyprland-class daily driver for hybrid tiling and floating workflows.
 Compatibility is measured by what a user can do. Configuration syntax, dispatch
 names and plugin binaries have their own contracts. [BRAND.md](BRAND.md) defines
-the visual defaults and the interactions that should feel unique to bloodwm.
+the visual defaults and the interactions that should feel unique to bloodline.
 
 | Version | Phase | Release test |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ README's bridge-enablement section predates this wiring.
   group cycling and resize mode. The current map event carries an ID and floating
   hint. It cannot by itself supply a real title or app ID.
 - **Baseline to preserve.** Run `blood check`, `blood test --engine vm`, `blood test`
-  and `blood build`. Check the deterministic `./bloodwm --demo` summary separately
+  and `blood build`. Check the deterministic `./bloodline --demo` summary separately
   from a nested session. In the latter, open two clients, drag one, switch workspace,
   return, toggle fullscreen, close and exit. Record toolchain and wlroots versions.
 
@@ -155,7 +155,7 @@ disabled, identify focus in grayscale and inspect the same rule decision.
 **Phase 5 · Configuration, IPC and replay.** Give people one vocabulary for actions,
 whether they use a key, a palette result or a shell script.
 
-- **Configuration.** Parse `$XDG_CONFIG_HOME/bloodwm/bloodwm.conf` with the usual
+- **Configuration.** Parse `$XDG_CONFIG_HOME/bloodline/bloodline.conf` with the usual
   `~/.config` fallback into typed Blood values. Support outputs, input, bindings,
   submaps, layouts, rules, themes and motion. A Blood-native builder may emit the
   same schema offline. Keep arbitrary code out of the compositor reload path.
@@ -166,7 +166,7 @@ whether they use a key, a palette result or a shell script.
   for subscriptions. Check peers, bound message sizes and version the framing.
   Give snapshots and events sequence numbers. A slow subscriber gets a gap signal
   and can resync from a snapshot. It must never block presentation.
-- **bloodctl.** Provide human-readable and JSON output, stable exit codes, capability
+- **blctl.** Provide human-readable and JSON output, stable exit codes, capability
   discovery and commands for inspection, dispatch, validation, reload and subscription.
   Publish examples and a schema. Apply lock restrictions equally to IPC and UI.
 - **Replay.** On explicit export, include a sanitized starting snapshot, schema and
@@ -179,13 +179,13 @@ whether they use a key, a palette result or a shell script.
 Proposed CLI smoke test, with the subscription running in another terminal.
 
 ```sh
-bloodctl subscribe focus
-bloodctl windows --json
-bloodctl dispatch focus right
-bloodctl config check
-bloodctl reload
-bloodctl trace export session.json
-bloodctl replay session.json
+blctl subscribe focus
+blctl windows --json
+blctl dispatch focus right
+blctl config check
+blctl reload
+blctl trace export session.json
+blctl replay session.json
 ```
 
 **Exit test.** Break a binding during reload and verify the old binding still works.
@@ -231,7 +231,7 @@ the typed core. C, drivers and real protocol timing need independent evidence.
   compare renderer fixtures and stress client churn, output removal, IPC pressure
   and suspend. Use physical DRM devices for direct scanout, VRR, tearing, mixed
   refresh and resume. Archive sanitized failures with build and driver versions.
-- **Packaging.** Install `bloodwm`, `bloodctl`, a Wayland session `.desktop` entry,
+- **Packaging.** Install `bloodline`, `blctl`, a Wayland session `.desktop` entry,
   portal configuration, example config and manuals. Test direct login and optional
   systemd user / uwsm startup, environment propagation and logout cleanup. Include
   recovery instructions for bad configuration and a missing renderer.
@@ -251,7 +251,7 @@ the same release candidate. The thresholds below are proposed release targets.
 - [ ] **Daily use.** Pass every earlier exit test and the v0.3 scenario table on
   the published support matrix, including a single-output laptop and a mixed-scale
   dual-output setup. Complete an editor, browser, call with screen sharing, X11
-  application, game, lock, suspend and resume workflow without restarting bloodwm.
+  application, game, lock, suspend and resume workflow without restarting bloodline.
 - [ ] **Signature experience.** Demonstrate Pulse, overview, HUD, palette and
   inspector with default styling and with motion and blur disabled. An exported
   picture-in-picture trace replays offline with zero live effects and no private data.

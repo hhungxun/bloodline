@@ -1,6 +1,6 @@
-# bloodwm
+# bloodline
 
-![The bloodwm mark, a lowercase b built from three tiles](assets/logo.svg)
+![The bloodline mark, a lowercase b built from three tiles](assets/logo.svg)
 
 **Focus leaves a trace.**
 
@@ -24,7 +24,7 @@ off. The cut corner and the explanation still work.
 
 ### What people remember
 
-| Project | What sticks | Lesson for bloodwm |
+| Project | What sticks | Lesson for bloodline |
 | --- | --- | --- |
 | [Hyprland](https://github.com/hyprwm/Hyprland#readme) | Neon gradients, fluid motion and a playful, mascot-friendly culture make customization visible. | Spend the brightest pixels on the instant focus changes. |
 | [niri](https://github.com/niri-wm/niri#readme) | A strip of columns gives the overview and everyday navigation the same spatial logic. | Keep windows in their actual positions when zooming out. |
@@ -42,8 +42,8 @@ master's top-left corner at 45°. Repeat that cut on the focus indicator.
   (¼ of the icon) clear on each side in a lockup.
 - For stencil or single-ink use, omit the backplate and fill all three paths with
   the same ink. Preserve the open gutters. Never put the gradient across the gaps.
-- Set **bloodwm** in lowercase, one weight and one color. Keep **Blood** capitalized
-  for the language. Use `bloodctl` for the command-line tool.
+- Set **bloodline** in lowercase, one weight and one color. Keep **Blood** capitalized
+  for the language. Use `blctl` for the command-line tool.
 
 ## The desktop at rest
 

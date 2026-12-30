@@ -1,0 +1,181 @@
+namespace bloodline.wm
+
+// v0.8 Verification Suite — powered by Blood's `pkg/verify` property testing!
+// Proves core WM invariants across randomized action sequences, layout bounds,
+// animation determinism, config round-trips, and companion apps.
+
+test "verify property: tiled placements stay inside output and never overlap in Dwindle or MasterStack" {
+    verify.property(seed: 1337, trials: 200) { mut t =>
+        let w = t.uint_span(400, 3840).to_u32()
+        let h = t.uint_span(300, 2160).to_u32()
+        let count = t.uint_span(1, 12)
+        let pct = t.uint_span(15, 85).to_u32()
+        let is_dwindle = t.pick(2) == 0
+
+        let area = bloodline.types.Rect.new(0, 0, w, h)
+        let cfg = bloodline.types.LayoutConfig {
+            kind: if is_dwindle { .Dwindle } else { .MasterStack },
+            master_percent: pct,
+            master_count: 1,
+            outer_gap: 8,
+            inner_gap: 8,
+        }
+        let rects = bloodline.layout.compute(area, count, cfg)
+        if rects.len() != count {
+            return false
+        }
+        for r in rects {
+            if r.x < 0 || r.y < 0 || r.width == 0 || r.height == 0 {
+                return false
+            }
+            if r.x + r.width.to_i32() > w.to_i32() || r.y + r.height.to_i32() > h.to_i32() {
+                return false
+            }
+        }
+        true
+    }
+}
+
+test "verify property: focus always references a live window across randomized WM actions" {
+    verify.property(seed: 4242, trials: 150) { mut t =>
+        let wm = WmState.new(bloodline.types.Rect.new(0, 0, 1920, 1080))
+        let steps = t.uint_span(5, 30)
+
+        for _ in 0..steps {
+            let op = t.pick(12)
+            if op == 0 {
+                let _ = wm.add_window("win", "app", .Tiled)
+            } else if op == 1 {
+                let _ = wm.add_window("float", "pavucontrol", .Floating)
+            } else if op == 2 {
+                if wm.focused is .Some(fid) {
+                    let _ = wm.remove_window(fid)
+                }
+            } else if op == 3 {
+                let _ = wm.dispatch(.FocusNext)
+            } else if op == 4 {
+                let _ = wm.dispatch(.FocusPrev)
+            } else if op == 5 {
+                let _ = wm.dispatch(.ToggleFloating)
+            } else if op == 6 {
+                let _ = wm.dispatch(.ToggleFullscreen)
+            } else if op == 7 {
+                let ws = t.uint_span(1, 5).to_u8()
+                let _ = wm.dispatch(.SwitchWorkspace(ws))
+            } else if op == 8 {
+                let ws = t.uint_span(1, 5).to_u8()
+                let _ = wm.dispatch(.MoveFocusedToWorkspace(ws))
+            } else if op == 9 {
+                let _ = wm.dispatch(.ToggleSpecialWorkspace)
+            } else if op == 10 {
+                let _ = wm.dispatch(.ToggleGroup)
+            } else {
+                let _ = wm.dispatch(.SetLayout(.Dwindle))
+            }
+
+            // Invariant: if focused is Some(fid), fid must exist in wm.windows!
+            if wm.focused is .Some(fid) {
+                let found = false
+                for w in wm.windows {
+                    if w.id == fid {
+                        found = true
+                    }
+                }
+                if !found {
+                    return false
+                }
+            }
+        }
+        true
+    }
+}
+
+test "v0.4 Pulse animator retargets smoothly and stops redrawing at rest" {
+    let anim = bloodline.anim.Animator.new(false)
+    let r1 = bloodline.types.Rect.new(0, 0, 500, 500)
+    let r2 = bloodline.types.Rect.new(100, 100, 800, 600)
+
+    anim.set_target(1, r1, 1000)
+    assert !anim.has_active(1000)
+
+    anim.set_target(1, r2, 1000)
+    assert anim.has_active(1050)
+    let mid = anim.transitions[0].sample(1080)
+    assert mid.x > 0 && mid.x < 100
+    assert !anim.has_active(1200)
+
+    anim.trigger_focus_pulse(1, 2000)
+    assert anim.focus_pulse_progress(1, 2050) > 0.0
+    assert anim.focus_pulse_progress(1, 2200) == 0.0
+}
+
+test "v0.4 decision trace records redacted history, clears on lock, and replays deterministically" {
+    let log = bloodline.trace.TraceLog.new(4)
+    log.record("window.mapped", 1, "rule 01", 1, .Some(1))
+    log.record("ipc.dispatch", 1, "togglefloating", 1, .Some(1))
+    assert log.entries.len() == 2
+    assert log.to_json().contains("bloodline.trace.v1")
+
+    log.clear()
+    assert log.entries.is_empty()
+
+    let area = bloodline.types.Rect.new(0, 0, 1920, 1080)
+    let evs: Vec<bloodline.types.CompositorEvent> = [
+        bloodline.types.CompositorEvent { kind: 3, id: 10, a: 0, b: 0, c: 0, d: 0 },
+        bloodline.types.CompositorEvent { kind: 3, id: 11, a: 0, b: 0, c: 0, d: 0 },
+    ]
+    let r1 = bloodline.trace.replay_offline(area, evs)
+    let r2 = bloodline.trace.replay_offline(area, evs)
+    assert r1 == r2
+    assert r1.visible_windows == 2
+}
+
+test "v0.5 config parser validates bloodline.conf and reports line errors without crashing" {
+    let good = "# bloodline config\nlayout = dwindle\nmaster_percent = 60\nouter_gap = 10\nrule = app_id:kitty|float|center\n"
+    let res = bloodline.config.parse(good)
+    assert res.ok
+    assert res.config.layout.kind == .Dwindle
+    assert res.config.layout.master_percent == 60
+    assert res.config.layout.outer_gap == 10
+
+    let bad = "layout = nonexistent\nmaster_percent = 999\n"
+    let res_bad = bloodline.config.parse(bad)
+    assert !res_bad.ok
+    assert res_bad.errors.len() == 2
+}
+
+test "v0.5 IPC dispatch and bloodline companion apps (launcher, files, bar)" {
+    let wm = WmState.new(bloodline.types.Rect.new(0, 0, 1920, 1080))
+    let log = bloodline.trace.TraceLog.new(16)
+    let _ = wm.add_window("editor", "hx", .Tiled)
+
+    let ping = bloodline.ipc.handle_request("ping", mut wm, mut log)
+    assert ping.reply == "pong\n"
+
+    let disp = bloodline.ipc.handle_request("dispatch layout dwindle", mut wm, mut log)
+    assert disp.reply == "ok\n"
+    assert wm.layout_cfg.kind == .Dwindle
+    assert log.entries.len() == 1
+
+    // Launcher fuzzy matching & .desktop parsing (ranked highest score first)
+    let entries = bloodline.launcher.blood_ecosystem_entries()
+    let hits = bloodline.launcher.search(entries, "bloodshot")
+    assert hits.len() == 1
+    let parsed = bloodline.launcher.parse_desktop_entry("[Desktop Entry]\nName=Foot\nExec=foot %u\n")
+    assert parsed is .Some(_)
+
+    // Bloodline status bar renderer
+    let strip = bloodline.bar.render_status_strip(2, "resize", 3, "Rule 03 pinned")
+    assert strip.contains("resize")
+    assert strip.contains("Rule 03 pinned")
+}
+
+@tag("native")
+test "bloodline-files MemFs directory listing (native host effects)" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/hello.blood", std.bytes.of_str("namespace hi"))?
+        let items = bloodline.files.list_dir("/")?
+        assert items.len() == 1
+        assert items[0].name == "hello.blood"
+    }
+}

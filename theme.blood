@@ -1,0 +1,89 @@
+namespace bloodline.theme
+
+/// sRGB color token.
+@derive(Copy, Eq, Show)
+pub struct Rgba {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+}
+
+pub fn Rgba.hex(r: u8, g: u8, b: u8) -> Rgba {
+    Rgba { r, g, b, a: 255 }
+}
+
+pub fn Rgba.rgba(r: u8, g: u8, b: u8, a: u8) -> Rgba {
+    Rgba { r, g, b, a }
+}
+
+/// Obsidian & Crimson design tokens from `BRAND.md`.
+@derive(Copy, Eq, Show)
+pub struct Theme {
+    pub surface_base: Rgba
+    pub surface_raised: Rgba
+    pub surface_glass: Rgba
+    pub border_hairline: Rgba
+    pub border_inactive: Rgba
+    pub border_active_start: Rgba
+    pub border_active_mid: Rgba
+    pub border_active_end: Rgba
+    pub focus_solid: Rgba
+    pub urgent: Rgba
+    pub text_primary: Rgba
+    pub text_secondary: Rgba
+    pub control_edge: Rgba
+    pub border_px: u32
+    pub corner_radius: u32
+    pub reduced_motion: bool
+    pub high_contrast: bool
+}
+
+pub fn obsidian_crimson() -> Theme {
+    Theme {
+        surface_base: Rgba.hex(0x10, 0x10, 0x15),
+        surface_raised: Rgba.hex(0x1C, 0x1B, 0x22),
+        surface_glass: Rgba.rgba(0x1C, 0x1B, 0x22, 0xE6),
+        border_hairline: Rgba.hex(0x48, 0x45, 0x50),
+        border_inactive: Rgba.hex(0x68, 0x62, 0x70),
+        border_active_start: Rgba.hex(0xFF, 0x82, 0x92),
+        border_active_mid: Rgba.hex(0xFF, 0x47, 0x69),
+        border_active_end: Rgba.hex(0xEF, 0x16, 0x4D),
+        focus_solid: Rgba.hex(0xFF, 0x47, 0x69),
+        urgent: Rgba.hex(0xFF, 0xBA, 0x65),
+        text_primary: Rgba.hex(0xF7, 0xF4, 0xF5),
+        text_secondary: Rgba.hex(0xBD, 0xB6, 0xC0),
+        control_edge: Rgba.hex(0x84, 0x7D, 0x8D),
+        border_px: 2,
+        corner_radius: 8,
+        reduced_motion: false,
+        high_contrast: false,
+    }
+}
+
+pub fn high_contrast() -> Theme {
+    let t = obsidian_crimson()
+    t.surface_glass = t.surface_raised
+    t.border_active_start = t.focus_solid
+    t.border_active_end = t.focus_solid
+    t.high_contrast = true
+    t
+}
+
+/// True-color ANSI foreground helper for Bloodline TUI / CLI apps.
+pub fn ansi_fg(c: Rgba) -> str {
+    "\x1b[38;2;${c.r};${c.g};${c.b}m"
+}
+
+/// True-color ANSI background helper for Bloodline TUI / CLI apps.
+pub fn ansi_bg(c: Rgba) -> str {
+    "\x1b[48;2;${c.r};${c.g};${c.b}m"
+}
+
+pub fn ansi_reset() -> str {
+    "\x1b[0m"
+}
+
+pub fn ansi_bold() -> str {
+    "\x1b[1m"
+}

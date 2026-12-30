@@ -1,0 +1,226 @@
+namespace bloodline.launcher
+
+/// A launchable entry in the Bloodline command palette / app launcher.
+@derive(Eq, Show)
+pub struct AppEntry {
+    pub name: str
+    pub exec: str
+    pub category: str
+    pub is_ipc: bool
+}
+
+/// Built-in Bloodline & Blood-adjacent ecosystem catalog.
+pub fn blood_ecosystem_entries() -> Vec<AppEntry> {
+    [
+        AppEntry { name: "bloodline-files", exec: "bloodline-files", category: "bloodline", is_ipc: false },
+        AppEntry { name: "bloodline-bar", exec: "bloodline-bar", category: "bloodline", is_ipc: false },
+        AppEntry { name: "Bloodshot (Blood film studio)", exec: "bloodshot", category: "blood-ecosystem", is_ipc: false },
+        AppEntry { name: "Blood Transfusion (file drop)", exec: "blood-transfusion", category: "blood-ecosystem", is_ipc: false },
+        AppEntry { name: "Blood Browser (headless)", exec: "blood-browser", category: "blood-ecosystem", is_ipc: false },
+        AppEntry { name: "Layout: Dwindle BSP", exec: "dispatch layout dwindle", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Layout: Master-Stack", exec: "dispatch layout master", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Layout: Columns", exec: "dispatch layout columns", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Layout: Monocle", exec: "dispatch layout monocle", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Toggle Special Scratchpad", exec: "dispatch special", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Toggle Tabbed Group", exec: "dispatch togglegroup", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Inspect Decision Trace", exec: "trace", category: "wm-action", is_ipc: true },
+        AppEntry { name: "Reload Configuration", exec: "reload", category: "wm-action", is_ipc: true },
+    ]
+}
+
+/// Parse a minimal XDG `.desktop` entry (`Name=` and `Exec=`).
+pub fn parse_desktop_entry(text: str) -> Option<AppEntry> {
+    let name = ""
+    let exec = ""
+    let in_entry = false
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("[") {
+            in_entry = (line == "[Desktop Entry]")
+            continue
+        }
+        if !in_entry {
+            continue
+        }
+        if line.starts_with("NoDisplay=true") || line.starts_with("Hidden=true") {
+            return .None
+        }
+        if name.is_empty() && line.starts_with("Name=") {
+            name = line[5..line.len()].clone()
+        } else if exec.is_empty() && line.starts_with("Exec=") {
+            let raw_exec = line[5..line.len()].clone()
+            exec = strip_desktop_field_codes(raw_exec)
+        }
+    }
+    if name.is_empty() || exec.is_empty() {
+        .None
+    } else {
+        .Some(AppEntry { name, exec, category: "desktop", is_ipc: false })
+    }
+}
+
+priv fn strip_desktop_field_codes(cmd: str) -> str {
+    let out = ""
+    for part in cmd.split(" ") {
+        if !part.is_empty() && !part.starts_with("%") {
+            if !out.is_empty() { out.push(" ") }
+            out.push(part)
+        }
+    }
+    out
+}
+
+/// Case-insensitive fuzzy subsequence score (higher is better; 0 = no match).
+pub fn fuzzy_score(query: str, candidate: str) -> u32 {
+    if query.is_empty() {
+        return 1
+    }
+    let q = std.text.ascii_lower_str(query)
+    let c = std.text.ascii_lower_str(candidate)
+    if c == q {
+        return 1000
+    }
+    if c.starts_with(q) {
+        return 500
+    }
+    if c.contains(q) {
+        return 250
+    }
+
+    let qi: u64 = 0
+    let streak: u32 = 0
+    let score: u32 = 0
+    for ci in 0..c.len() {
+        if qi < q.len() && c.byte(ci) == q.byte(qi) {
+            qi += 1
+            streak += 1
+            score += 10 + streak * 5
+        } else {
+            streak = 0
+        }
+    }
+    if qi == q.len() { score } else { 0 }
+}
+
+/// Scan a directory of `.desktop` files into `entries`.
+pub fn scan_desktop_dir(dir: str, mut entries: Vec<AppEntry>) needs { std.sys.Fs } {
+    let listed = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => { return } }
+    for item in listed {
+        if !item.name.ends_with(".desktop") {
+            continue
+        }
+        let full = "${dir}/${item.name}"
+        let text = try { std.sys.Fs.read_text(full)? } catch {
+            std.sys.IoError { .. } => { continue }
+            std.Malformed { .. } => { continue }
+        }
+        if parse_desktop_entry(text) is .Some(app) {
+            entries.push(move app)
+        }
+    }
+}
+
+/// Filter and rank entries matching `query` (highest fuzzy score first).
+pub fn search(entries: Vec<AppEntry>, query: str) -> Vec<AppEntry> {
+    let scored_entries: Vec<AppEntry> = []
+    let scores: Vec<u32> = []
+    for e in entries {
+        let s1 = fuzzy_score(query, e.name)
+        let s2 = fuzzy_score(query, e.category)
+        let best = if s1 >= s2 { s1 } else { s2 }
+        if best > 0 {
+            // Insertion-sort descending by score (deterministic order on ties)
+            let item = AppEntry {
+                name: e.name.clone(),
+                exec: e.exec.clone(),
+                category: e.category.clone(),
+                is_ipc: e.is_ipc,
+            }
+            scored_entries.push(move item)
+            scores.push(best)
+            let idx = scores.len() - 1
+            while idx > 0 && scores[idx] > scores[idx - 1] {
+                let tmp_s = scores[idx]
+                scores[idx] = scores[idx - 1]
+                scores[idx - 1] = tmp_s
+
+                let a_name = scored_entries[idx].name.clone()
+                let a_exec = scored_entries[idx].exec.clone()
+                let a_cat = scored_entries[idx].category.clone()
+                let a_ipc = scored_entries[idx].is_ipc
+
+                scored_entries[idx].name = scored_entries[idx - 1].name.clone()
+                scored_entries[idx].exec = scored_entries[idx - 1].exec.clone()
+                scored_entries[idx].category = scored_entries[idx - 1].category.clone()
+                scored_entries[idx].is_ipc = scored_entries[idx - 1].is_ipc
+
+                scored_entries[idx - 1].name = a_name
+                scored_entries[idx - 1].exec = a_exec
+                scored_entries[idx - 1].category = a_cat
+                scored_entries[idx - 1].is_ipc = a_ipc
+                idx -= 1
+            }
+        }
+    }
+    scored_entries
+}
+
+/// `bloodline-launcher` — Blood-native command palette and application launcher.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let run_top = false
+        let query = ""
+        for i in 0..args.len() {
+            if args[i] == "--run" {
+                run_top = true
+            } else if query.is_empty() {
+                query = args[i].clone()
+            } else {
+                query.push(" ")
+                query.push(args[i])
+            }
+        }
+
+        let entries = blood_ecosystem_entries()
+        scan_desktop_dir("/usr/share/applications", mut entries)
+        if std.sys.Env.var("HOME") is .Some(home) {
+            scan_desktop_dir("${home}/.local/share/applications", mut entries)
+        }
+
+        let hits = search(entries, query)
+        let theme = bloodline.theme.obsidian_crimson()
+        let crimson = bloodline.theme.ansi_fg(theme.focus_solid)
+        let muted = bloodline.theme.ansi_fg(theme.text_secondary)
+        let reset = bloodline.theme.ansi_reset()
+
+        if run_top && !hits.is_empty() {
+            let top = hits[0]
+            provide { bloodline.ffi.WaylandBackend } {
+                if top.is_ipc {
+                    let resp: Vec<u8> = []
+                    for _ in 0..4096 { resp.push(0) }
+                    let n = bloodline.ffi.WaylandBackend.ipc_client_send(top.exec, mut resp.view_of_mut())
+                    if n > 0 {
+                        std.sys.Stdio.write_out(std.text.from_utf8_lossy(resp[0..n.to_u64()]))?
+                    }
+                } else {
+                    let rc = bloodline.ffi.WaylandBackend.spawn_cmd(top.exec)
+                    if rc == 0 {
+                        std.sys.Stdio.write_out("launched: ${top.name} (${top.exec})\n")?
+                    } else {
+                        std.sys.Stdio.eprintln("bloodline-launcher: failed to spawn '${top.exec}'")
+                    }
+                }
+            }
+            return
+        }
+
+        std.sys.Stdio.write_out("${crimson}bloodline-launcher${reset} ${muted}(${hits.len()} match(es))${reset}\n")?
+        let limit: u64 = if hits.len() > 25 { 25 } else { hits.len() }
+        for i in 0..limit {
+            let e = hits[i]
+            std.sys.Stdio.write_out("  ${crimson}▸${reset} ${e.name} ${muted}[${e.category}] -> ${e.exec}${reset}\n")?
+        }
+    }
+}
