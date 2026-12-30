@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="Install bloodline on Linux, try a nested session, or start it from your login screen.">
+  <title>Get started — bloodline</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#manual">Skip to manual</a>
+  <aside>
+    <div class="rail-head">
+      <a class="brand" href="index.html">
+        <svg aria-hidden="true" viewBox="0 0 40 48" width="22" height="27" fill="currentColor">
+          <path d="M0 8 8 0H20V48H0ZM24 12A16 16 0 0 1 40 28H24ZM24 32H40A16 16 0 0 1 24 48Z"/>
+        </svg>bloodline
+      </a>
+      <button id="menu" aria-controls="tree" aria-expanded="false">Menu</button>
+    </div>
+    <nav id="tree" aria-label="Manual directory">
+      <div class="directory"><span>./</span>pages</div>
+      <ul>
+        <li><a href="index.html">index</a></li>
+        <li><a href="get-started.html" aria-current="page">get-started</a></li>
+        <li><a href="wiki.html">wiki</a></li>
+        <li><a href="news.html">news</a></li>
+        <li><a href="ecosystem.html">ecosystem</a></li>
+        <li><a href="https://github.com/hhungxun/bloodline">github ↗</a></li>
+      </ul>
+      <div class="directory"><span>./</span>sections</div>
+      <ul>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#fedora">Fedora</a></li>
+        <li><a href="#arch">Arch</a></li>
+        <li><a href="#source">Source</a></li>
+        <li><a href="#session">Session</a></li>
+        <li><a href="#first-run">First run</a></li>
+      </ul>
+      <div class="rail-foot"><a href="wiki.html#search"><kbd>/</kbd> Search wiki</a></div>
+    </nav>
+  </aside>
+  <main id="manual">
+    <header class="running">
+      <strong>GET-STARTED(7)</strong><span>Blood Wayland Compositor Manual</span><a href="news.html#v1.0.0-rc.1">v1.0.0-rc.1</a>
+    </header>
+    <div class="intro">
+      <h1>Get started</h1>
+      <p>Install bloodline on Linux, try a nested session, or start it from your login screen.</p>
+    </div>
+    <section id="install">
+      <h2>Install</h2>
+      <p>Start with the build dependencies for <a href="#fedora">Fedora</a> or <a href="#arch">Arch</a>. Then run the <a href="install.sh">installer</a> as your regular user.</p>
+      <div class="snippet">
+        <pre><code id="install-user">curl -fsSL https://hhungxun.github.io/<wbr>bloodline/<wbr>install.sh | sh</code></pre>
+        <button class="copy" data-copy="install-user">Copy</button>
+      </div>
+      <p>The script installs the Blood toolchain if needed, builds six programs, and puts them in <code>~/.local/bin</code>. It creates <code>~/.config/bloodline/bloodline.conf</code> if the file is missing.</p>
+      <p>To try bloodline in a window on your current desktop, start a nested session. Install a terminal such as <code>bterm</code> or <code>foot</code> first so the welcome guide can open.</p>
+      <div class="snippet multi">
+        <pre><code id="nested">export PATH="$HOME/.local/bin:$PATH"
+bloodline</code></pre>
+        <button class="copy" data-copy="nested">Copy</button>
+      </div>
+      <h3>System-wide installation</h3>
+      <p>For a login screen entry, use <code>--system</code>. The installer builds as your user and calls <code>sudo make install</code> to write to <code>/usr/local</code>.</p>
+      <div class="snippet">
+        <pre><code id="install-system">curl -fsSL https://hhungxun.github.io/<wbr>bloodline/<wbr>install.sh | sh -s -- --system</code></pre>
+        <button class="copy" data-copy="install-system">Copy</button>
+      </div>
+    </section>
+    <section id="fedora">
+      <h2>Fedora</h2>
+      <p>Install the development headers and build tools. The bridge requires the wlroots 0.20 API. Check the version before running the installer.</p>
+      <div class="snippet multi">
+        <pre><code id="dnf">sudo dnf install clang lld make git curl pkgconf-pkg-config wlroots-devel wayland-protocols-devel libxkbcommon-devel pixman-devel
+pkg-config --modversion wlroots-0.20</code></pre>
+        <button class="copy" data-copy="dnf">Copy</button>
+      </div>
+      <a href="https://github.com/hhungxun/bloodline/blob/main/packaging/bloodline.spec">Fedora RPM spec ↗</a>
+    </section>
+    <section id="arch">
+      <h2>Arch</h2>
+      <p>Use the versioned wlroots package. The second command should print a 0.20.x release.</p>
+      <div class="snippet multi">
+        <pre><code id="pacman">sudo pacman -S --needed clang lld make git curl pkgconf wlroots0.20 wayland-protocols libxkbcommon pixman
+pkg-config --modversion wlroots-0.20</code></pre>
+        <button class="copy" data-copy="pacman">Copy</button>
+      </div>
+      <a href="https://github.com/hhungxun/bloodline/blob/main/packaging/PKGBUILD">Arch PKGBUILD ↗</a>
+    </section>
+    <section id="source">
+      <h2>Source</h2>
+      <p>To build a checkout yourself, install the dependencies above and the <a href="https://blood-lang.org/">Blood toolchain</a>. Skip the first line if Blood is already installed.</p>
+      <div class="snippet multi">
+        <pre><code id="build">curl -fsSL https://blood-lang.org/<wbr>install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/<wbr>hhungxun/<wbr>bloodline.git
+cd bloodline
+make all
+./bloodline --demo</code></pre>
+        <button class="copy" data-copy="build">Copy</button>
+      </div>
+      <p>The demo prints layout data without opening a display. For a headless compositor and IPC smoke test, run <code>make smoke</code>. To install the checkout system-wide, run <code>sudo make install</code>.</p>
+    </section>
+    <section id="session">
+      <h2>Session</h2>
+      <h3>GDM / SDDM</h3>
+      <p>After a system install, sign out. In GDM, select your user and open the gear menu. In SDDM, open the session selector. Choose <strong>bloodline</strong> and sign in.</p>
+      <p>If the entry is missing, check that your display manager reads <code>/usr/local/share/wayland-sessions/bloodline.desktop</code> and can find <code>bloodline-session</code> on its PATH. You can also run <code>bloodline-session</code> directly from a TTY.</p>
+      <h3>systemd and D-Bus</h3>
+      <p>The session wrapper sets the Wayland desktop variables, imports the environment into the systemd user manager and D-Bus when available, then starts bloodline. To inspect the optional user units after a system install, run</p>
+      <div class="snippet multi">
+        <pre><code id="units">systemctl --user daemon-reload
+systemctl --user cat bloodline.service bloodline-session.target</code></pre>
+        <button class="copy" data-copy="units">Copy</button>
+      </div>
+      <p>The service launches <code>/usr/local/bin/bloodline</code>. Leave it stopped if you already started the compositor through the login screen.</p>
+      <h3>Desktop portals</h3>
+      <p>Install the GTK and wlr backends for <code>xdg-desktop-portal</code>. The installed <code>share/xdg-desktop-portal/bloodline-portals.conf</code> selects GTK by default and routes screenshots and screencasts to wlr.</p>
+    </section>
+    <section id="first-run">
+      <h2>First run</h2>
+      <p><code>bloodline-welcome</code> opens in a terminal on first launch. Use <kbd>Alt</kbd> as Mod when nested and <kbd>Super</kbd> on a TTY.</p>
+      <p>Open two terminals with <kbd>Mod + Return</kbd>, then press <kbd>Mod + D</kbd> to cycle layouts. Return to the tutorial and type <kbd>t</kbd> followed by <kbd>Enter</kbd> to see the live decision trace. Press <kbd>Enter</kbd> at the prompt to finish.</p>
+      <p>Press <kbd>Mod + P</kbd> to launch an application. Install <a href="https://anoma.ly/switchblade/">Switchblade</a> separately for Anomaly’s native Blood and Vulkan launcher. If it’s missing, bloodline opens the built-in <code>bloodline-launcher</code>.</p>
+      <p>Use <kbd>Mod + /</kbd> to reopen the guide or print just the cheat sheet below. Exit the compositor with <kbd>Mod + Esc</kbd>.</p>
+      <div class="snippet">
+        <pre><code id="quick">bloodline-welcome --quick</code></pre>
+        <button class="copy" data-copy="quick">Copy</button>
+      </div>
+      <div class="links"><a href="wiki.html#keybinds">All keybinds →</a><a href="wiki.html#configuration">Configure bloodline →</a></div>
+    </section>
+    <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>
+  </main>
+</body>
+</html>

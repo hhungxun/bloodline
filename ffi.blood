@@ -44,6 +44,7 @@ pub extern service WaylandBackend {
     fn close_window(backend: BackendHandle, window_id: u64) -> i32 = "bloodline_backend_close_window"
     fn spawn_cmd(cmd: [u8]) -> i32 = "bloodline_backend_spawn_cmd"
     fn spawn_terminal() -> i32 = "bloodline_backend_spawn_terminal"
+    fn spawn_launcher() -> i32 = "bloodline_backend_spawn_launcher"
     fn spawn_in_terminal(cmd: [u8]) -> i32 = "bloodline_backend_spawn_in_terminal"
     fn destroy(backend: BackendHandle) = "bloodline_backend_destroy"
 

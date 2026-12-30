@@ -34,7 +34,7 @@
 | **IPC & Replay** | **`blctl`** | Live control (`activewindow`, `keyword`, `dispatch`, `trace`, `config check`, `replay-demo`) |
 | **Terminal** | **`bterm`** (preferred) | Community Blood native-UI terminal (`@anomalyco`); falls back to `$TERMINAL`, `foot`, `alacritty`, `kitty`, `xterm` |
 | **File Manager** | **`bloodline-files`** | Minimal Linux Blood file manager (`list`, `find`, `preview`, `cp`, `mv`, `mkdir`, `rm`) via `std.sys.Fs` |
-| **Launcher** | **`bloodline-launcher`** | Ranked fuzzy XDG `.desktop` + WM action palette (`Mod+P`) |
+| **Launcher** | **`Switchblade`** (preferred) | Native Blood + Vulkan launcher ([anoma.ly/switchblade](https://anoma.ly/switchblade/)) on `Mod+P`; falls back to built-in `bloodline-launcher` |
 | **Status Strip** | **`bloodline-bar`** | Live workspace & trace strip over private IPC (Waybar also works natively via `wlr-layer-shell-v1`) |
 | **Onboarding** | **`bloodline-welcome`** | Interactive first-run tutorial that pops up automatically on first boot (`Mod+/`) |
 
@@ -97,7 +97,7 @@ sudo make install
 | Binding | Action |
 | --- | --- |
 | `Mod + Return` | Spawn terminal (`$TERMINAL` → `bterm` → `foot` → `alacritty` → `kitty` → `xterm`) |
-| `Mod + P` | Open `bloodline-launcher` command palette |
+| `Mod + P` | Open `Switchblade` launcher (falls back to `bloodline-launcher`) |
 | `Mod + D` | Cycle layouts (`Dwindle BSP` → `Master–Stack` → `Columns` → `Monocle`) |
 | `Mod + Arrows` / `Mod + Shift + Arrows` | Directional focus / swap |
 | `Mod + S` / `Mod + Shift + S` | Toggle special scratchpad / move window to scratchpad |

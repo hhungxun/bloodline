@@ -69,6 +69,7 @@ int32_t bloodline_backend_get_window_title(
 int32_t bloodline_backend_close_window(bloodline_backend_t *backend, uint64_t window_id);
 int32_t bloodline_backend_spawn_cmd(const uint8_t *cmd, size_t len);
 int32_t bloodline_backend_spawn_terminal(void);
+int32_t bloodline_backend_spawn_launcher(void);
 int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t len);
 void bloodline_backend_destroy(bloodline_backend_t *backend);
 

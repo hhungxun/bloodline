@@ -1666,6 +1666,26 @@ int32_t bloodline_backend_spawn_terminal(void) {
     return pid > 0 ? 0 : -1;
 }
 
+int32_t bloodline_backend_spawn_launcher(void) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        /* Prefer Anomaly's Blood-native Vulkan launcher (https://anoma.ly/switchblade/) */
+        execlp("switchblade", "switchblade", (char *)NULL);
+        /* Fallback to built-in bloodline-launcher in a terminal */
+        const char *env_term = getenv("TERMINAL");
+        if (env_term && env_term[0] != '\0') {
+            execlp(env_term, env_term, "-e", "bloodline-launcher", (char *)NULL);
+        }
+        const char *terms[] = { "bterm", "foot", "alacritty", "kitty", "xterm", NULL };
+        for (int i = 0; terms[i]; i++) {
+            execlp(terms[i], terms[i], "-e", "bloodline-launcher", (char *)NULL);
+        }
+        _exit(127);
+    }
+    return pid > 0 ? 0 : -1;
+}
+
 int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t cmd_len) {
     if (!cmd || cmd_len == 0 || cmd_len >= 512) {
         return -1;

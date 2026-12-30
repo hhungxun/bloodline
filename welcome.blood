@@ -115,7 +115,7 @@ pub fn main() fails { std.sys.IoError } {
         out.push("  ${pulse}${mod_key} + Shift + C${reset}       Live-reload bloodline.conf without dropping windows\n\n")
 
         out.push("${crimson}04 / Minimal Blood Desktop Essentials${reset}\n")
-        out.push("  ${pulse}${mod_key} + P${reset}               Open bloodline-launcher (apps & WM actions)\n")
+        out.push("  ${pulse}${mod_key} + P${reset}               Open Switchblade launcher (falls back to bloodline-launcher)\n")
         out.push("  ${pulse}bloodline-files${reset}       Minimal Blood terminal file manager\n")
         out.push("  ${pulse}bloodline-bar${reset}         Live Obsidian & Crimson workspace & trace strip\n")
         out.push("  ${pulse}${mod_key} + /${reset}               Re-open this guide anytime   ${muted}(${mod_key} + Esc to quit WM)${reset}\n\n")

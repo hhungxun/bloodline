@@ -3,213 +3,200 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a090e">
-  <title>bloodline — Tiling and floating window manager for Wayland</title>
-  <meta name="description" content="bloodline is a Wayland window manager written in Blood on wlroots 0.20. Try four tiling layouts, inspect window rules and preview changes to bloodline.conf.">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="A tiling and floating Wayland compositor written in Blood. Try the layouts, test focus settings, and install bloodline.">
+  <title>bloodline — Wayland compositor</title>
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
-  <script defer src="app.js"></script>
+  <script src="app.js" defer></script>
 </head>
 <body id="top">
-  <a class="skip" href="#playground">Skip to playground</a>
-  <svg class="symbols" aria-hidden="true">
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h8"/></symbol>
-    <symbol id="dwindle" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18"/><path d="M11 3v18m0-10h11m-6 0v10"/></symbol>
-    <symbol id="master" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18"/><path d="M13 3v18m0-9h9"/></symbol>
-    <symbol id="columns" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18"/><path d="M9 3v18m6-18v18"/></symbol>
-    <symbol id="monocle" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
-    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13"/><path d="M15 5V3H3v12h2"/></symbol>
-    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></symbol>
-  </svg>
-  <header class="mast">
-    <a class="brand" href="#top">bloodline</a>
-    <a class="release" href="https://github.com/hhungxun/bloodline/blob/main/CHANGELOG.md">v1.0.0-rc.1</a>
-    <nav aria-label="Sections">
-      <a href="#playground">Playground</a>
-      <a href="#config">Live config</a>
-      <a href="#ecosystem">Suite</a>
-      <a href="#install">Install</a>
+  <a class="skip" href="#manual">Skip to manual</a>
+  <aside>
+    <div class="rail-head">
+      <a class="brand" href="index.html">
+        <svg aria-hidden="true" viewBox="0 0 40 48" width="22" height="27" fill="currentColor">
+          <path d="M0 8 8 0H20V48H0ZM24 12A16 16 0 0 1 40 28H24ZM24 32H40A16 16 0 0 1 24 48Z"/>
+        </svg>bloodline
+      </a>
+      <button id="menu" aria-controls="tree" aria-expanded="false">Menu</button>
+    </div>
+    <nav id="tree" aria-label="Manual directory">
+      <div class="directory"><span>./</span>pages</div>
+      <ul>
+        <li><a href="index.html" aria-current="page">index</a></li>
+        <li><a href="get-started.html">get-started</a></li>
+        <li><a href="wiki.html">wiki</a></li>
+        <li><a href="news.html">news</a></li>
+        <li><a href="ecosystem.html">ecosystem</a></li>
+        <li><a href="https://github.com/hhungxun/bloodline">github ↗</a></li>
+      </ul>
+      <div class="directory"><span>./</span>sections</div>
+      <ul>
+        <li><a href="#name">Name</a></li>
+        <li><a href="#synopsis">Synopsis</a></li>
+        <li><a href="#playground">Playground</a></li>
+        <li><a href="#live-config">Live config</a></li>
+        <li><a href="#minimal-suite">Minimal suite</a></li>
+        <li><a href="#see-also">See also</a></li>
+      </ul>
+      <div class="rail-foot"><a href="wiki.html#search"><kbd>/</kbd> Search wiki</a></div>
     </nav>
-    <button class="keys" aria-haspopup="dialog" aria-keyshortcuts="/">Keybinds <kbd>/</kbd></button>
-    <a href="https://github.com/hhungxun/bloodline">GitHub <svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
-  </header>
-  <main>
-    <section id="overview" aria-labelledby="title">
-      <div class="intro">
-        <h1 id="title">bloodline</h1>
-        <p class="lede">A tiling and floating window manager for Wayland.</p>
-        <p class="details">Written in <a href="https://blood-lang.org/">Blood</a> on wlroots 0.20. Your config reloads on save. Run <code>blctl trace</code> to see why a window tiled or floated.</p>
+  </aside>
+  <main id="manual">
+    <header class="running">
+      <strong>BLOODLINE(1)</strong><span>Blood Wayland Compositor Manual</span><a href="news.html#v1.0.0-rc.1">v1.0.0-rc.1</a>
+    </header>
+    <section class="hero" id="name" aria-labelledby="name-title">
+      <div class="identity">
+        <h2 id="name-title">Name</h2>
+        <h1>bloodline</h1>
+        <p class="lead">A tiling and floating Wayland compositor written in <a href="https://blood-lang.org/">Blood</a>.</p>
+        <p>Four layouts, live config reloads, and a decision trace for every window.</p>
         <div class="actions">
-          <a class="primary" href="#install">Install bloodline</a>
-          <a class="link" href="#playground">Try the layouts <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="primary" href="get-started.html">Get started <span>→</span></a>
+          <a href="#playground">Playground <span>↓</span></a>
         </div>
       </div>
-      <div class="engraving" role="img" aria-label="An anatomical heart engraved in ivory on black"></div>
+      <figure>
+        <button id="heart" aria-label="Engraved anatomical heart. Cycle compositor readouts" aria-describedby="readout">
+          <span class="engraving"></span>
+          <span class="register"></span><span class="register"></span>
+          <span class="plate">FIG. 01</span>
+          <span class="ring"></span>
+        </button>
+        <figcaption>
+          <output id="readout"><span>pulse:</span> 140ms</output>
+          <span class="hint" aria-hidden="true">click to cycle ↻</span>
+        </figcaption>
+      </figure>
     </section>
-    <section id="playground" class="spread" aria-labelledby="play-title">
-      <div class="summary">
-        <h2 id="play-title">Playground</h2>
-        <p>Switch layouts and select a window. Picture-in-Picture stays above the tiles in all four layouts.</p>
-        <div class="choices" role="group" aria-label="Window layout">
-          <button data-layout="dwindle" aria-pressed="true"><svg aria-hidden="true"><use href="#dwindle"/></svg>Dwindle BSP</button>
-          <button data-layout="master" aria-pressed="false"><svg aria-hidden="true"><use href="#master"/></svg>Master–Stack</button>
-          <button data-layout="columns" aria-pressed="false"><svg aria-hidden="true"><use href="#columns"/></svg>Columns</button>
-          <button data-layout="monocle" aria-pressed="false"><svg aria-hidden="true"><use href="#monocle"/></svg>Monocle</button>
-        </div>
+    <section id="synopsis">
+      <h2>Synopsis</h2>
+      <div class="snippet">
+        <pre><code id="command">curl -fsSL https://hhungxun.github.io/<wbr>bloodline/<wbr>install.sh | sh</code></pre>
+        <button class="copy" data-copy="command">Copy</button>
       </div>
-      <div class="workbench">
-        <div class="toolbar">
-          <button id="cycle">Next window <svg aria-hidden="true"><use href="#arrow"/></svg></button>
-          <button id="inspect-toggle" aria-controls="trace" aria-expanded="false" aria-keyshortcuts="Meta+i">Inspect rules <kbd>Super+I</kbd></button>
+      <p class="note">Linux · wlroots 0.20 <a href="get-started.html#fedora">Build dependencies ↗</a><a href="install.sh">Read install.sh ↗</a></p>
+    </section>
+    <section id="playground">
+      <h2>Playground</h2>
+      <div class="controls layouts" role="group" aria-label="Workspace layout">
+        <button data-layout="dwindle" aria-pressed="true"><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M1 1h22v16H1zM11 1v16M11 9h12M17 9v8"/></svg>Dwindle BSP</button>
+        <button data-layout="master" aria-pressed="false"><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M1 1h22v16H1zM12 1v16M12 6h11M12 12h11"/></svg>Master–Stack</button>
+        <button data-layout="columns" aria-pressed="false"><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M1 1h22v16H1zM8 1v16M16 1v16"/></svg>Columns</button>
+        <button data-layout="monocle" aria-pressed="false"><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M1 1h22v16H1zM5 5h14v8H5z"/></svg>Monocle</button>
+      </div>
+      <div class="workspace">
+        <div class="bar">
+          <span class="desks" aria-label="Workspace 1"><b>1</b> 2 3 4</span>
+          <button id="pip-toggle" aria-pressed="true" aria-controls="pip">Picture-in-Picture</button>
+          <button id="next">Next window →</button>
         </div>
-        <div class="desktop">
-            <div class="tiles" data-mode="dwindle">
-              <button class="window editor" aria-label="Focus editor, layout.blood">
-                <span class="title"><svg><use href="#dwindle"/></svg>layout.blood</span>
-                <code><b>namespace</b> bloodline.layout
+        <div class="screen">
+          <div class="tiles" data-mode="dwindle">
+            <button class="window" data-app="editor" aria-pressed="true">
+              <span class="title">layout.blood</span>
+              <span class="editor content"><i>namespace</i> bloodline.layout
 
-<i>/// Compute tiled geometry</i>
-<b>pub fn</b> <strong>compute</strong>(
+<em>/// Compute tiled geometry.</em>
+<i>pub fn</i> <strong>compute</strong>(
     area: bloodline.types.Rect,
     count: u64,
-    cfg: bloodline.types.LayoutConfig
+    cfg: bloodline.types.LayoutConfig,
 ) -&gt; Vec&lt;bloodline.types.Rect&gt; {
-    <b>let</b> out: Vec&lt;bloodline.types.Rect&gt; = []
-    <b>if</b> count == <strong>0</strong> || area.is_empty() {
-        <b>return</b> out
+    <i>let</i> out: Vec&lt;bloodline.types.Rect&gt; = []
+    <i>if</i> count == <strong>0</strong> || area.is_empty() {
+        <i>return</i> out
     }
-
-    <b>let</b> inner = inset_rect(area, cfg.outer_gap)
-
-    <b>match</b> cfg.kind {
+    <i>let</i> inner = inset_rect(area, cfg.outer_gap)
+    <i>if</i> inner.is_empty() { <i>return</i> out }
+    <i>match</i> cfg.kind {
         .Monocle =&gt; {
-            <b>for</b> _ <b>in</b> <strong>0</strong>..count {
+            <i>for</i> _ in <strong>0</strong>..count {
                 out.push(inner)
             }
             out
-        }</code>
-              </button>
-              <button class="window console" aria-label="Focus terminal, bloodline">
-                <span class="title"><svg><use href="#terminal"/></svg>bloodline</span>
-                <span class="machine"><img src="logo.svg" alt=""><code><b>bloodline</b> <i> / </i> Wayland
-wlroots-0.20
-<em>Obsidian &amp; Crimson</em>
-<span class="swatches"></span></code></span>
-              </button>
-              <button class="window files" aria-label="Focus file manager">
-                <span class="title"><svg><use href="#folder"/></svg>bloodline-files</span>
-                <code><b>~/bloodline</b>
-  assets/
-  layout.blood
-  main.blood
-  rules.blood
-  wm.blood</code>
-              </button>
-              <button class="window cli" aria-label="Focus terminal, blctl">
-                <span class="title"><svg><use href="#terminal"/></svg>blctl</span>
-                <code><b>❯</b> blctl --help
-  config check
-  replay-demo
-
-<b>❯</b> ▌</code>
-              </button>
-            </div>
-            <button class="window pip" aria-label="Focus Picture-in-Picture" aria-pressed="true">
-              <span class="video"></span>
-              <span class="video-label">Picture-in-Picture</span>
+        }</span>
             </button>
-        </div>
-        <aside id="trace" aria-label="Rule inspector" hidden>
-          <div class="toolbar"><strong id="subject"></strong><button id="dismiss" aria-label="Close inspector"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
-          <div aria-live="polite">
-            <code id="decision"></code>
-            <p id="mode"></p>
+            <button class="window" data-app="bterm" aria-pressed="false">
+              <span class="title">bterm</span>
+              <span class="content"><i>~ $</i> blctl ping
+pong
+<i>~ $</i> <i>▎</i></span>
+            </button>
+            <button class="window" data-app="bloodline-files" aria-pressed="false">
+              <span class="title">bloodline-files</span>
+              <span class="content"><i>~/bloodline/</i>
+├── anim.blood
+├── config.blood
+├── layout.blood
+└── wm.blood</span>
+            </button>
+            <button class="window" data-app="blctl" aria-pressed="false">
+              <span class="title">blctl</span>
+              <span class="content"><i>~ $</i> blctl replay-demo
+replay ok: 3 events
+<i>~ $</i> <i>▎</i></span>
+            </button>
           </div>
-        </aside>
-        <p class="caption">Select Picture-in-Picture and open the rule inspector to see why it floats. In a running session, use <code>blctl trace</code> to see recent decisions.</p>
-      </div>
-    </section>
-    <section id="config" class="spread" aria-labelledby="config-title">
-      <div class="summary">
-        <h2 id="config-title">Live config</h2>
-        <p>Save <code>bloodline.conf</code> to apply changes without restarting. Try a preset, then switch between the two windows to see the focus border.</p>
-        <div class="choices" role="group" aria-label="Config preset">
-          <button data-preset="crimson" aria-pressed="true">Obsidian Crimson</button>
-          <button data-preset="moon" aria-pressed="false">Blood Moon</button>
-          <button data-preset="zero" aria-pressed="false">No borders</button>
-          <button data-preset="fast" aria-pressed="false">Fast (80 ms)</button>
+          <button class="window" id="pip" data-app="player" aria-pressed="false">
+            <span class="title">Picture-in-Picture</span>
+            <svg viewBox="0 0 280 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path stroke="#b53850" d="M0 1h4"/></pattern>
+              </defs>
+              <path fill="url(#hatch)" d="M0 0h280v130H0z"/>
+              <circle cx="175" cy="60" r="42" fill="#ff607c"/>
+              <path fill="#551727" d="m0 72 41-11 22-14 36 21 23-9 21 12 12-3 32 16 30-17 9 2 33-27 21 6v82H0Z"/>
+              <path fill="#240f1b" d="m0 44 24 11 28 24 15-3 12 8 47 16 13-7 8 4 34-12 18-16 11 4 48-35 22-8v100H0Z"/>
+              <path fill="#09090d" d="m0 67 19 9 16 13 43 3 70 30 19-11 19-2 25-20 25-9 44-30v80H0Z"/>
+            </svg>
+          </button>
+        </div>
+        <div class="inspection" aria-live="polite">
+          <strong>Rule inspector</strong><span id="subject"></span><span id="decision"></span>
         </div>
       </div>
-      <div class="workbench">
-        <div class="toolbar">
-          <code>~/.config/bloodline/<wbr>bloodline.conf</code>
-          <button data-copy="preset-code" aria-label="Copy config"><span>Copy</span><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      <p class="note">Select a window to inspect its placement. <a href="wiki.html#layouts">Layout reference ↗</a></p>
+    </section>
+    <section id="live-config">
+      <h2>Live config</h2>
+      <p>Choose a preset, then switch focus between the two windows to test the border and pulse.</p>
+      <div class="controls" role="group" aria-label="Configuration preset">
+        <button data-preset="crimson" aria-pressed="true">Obsidian Crimson</button>
+        <button data-preset="moon" aria-pressed="false">Blood Moon</button>
+        <button data-preset="zero" aria-pressed="false">Zero-Border</button>
+        <button data-preset="fast" aria-pressed="false">80ms Snappy</button>
+      </div>
+      <div class="config">
+        <div>
+          <div class="bar">bloodline.conf<button class="copy" data-copy="preset-code">Copy</button></div>
+          <pre><code id="preset-code"></code></pre>
         </div>
         <div class="preview">
-          <button class="sample" aria-label="Focus the configuration window" aria-pressed="false">
-            <span class="title">bloodline.conf</span>
-            <code id="preset-code"></code>
-          </button>
-          <button class="sample" aria-label="Focus the terminal window" aria-pressed="true">
-            <span class="title">bterm</span>
-            <code><b>$</b> blctl config check</code>
-          </button>
-        </div>
-        <div class="toolbar caption">
-          <span>Drag a window or move it with the arrow keys.</span>
-          <button id="reset">Reset positions</button>
+          <button class="sample" aria-pressed="true">bterm</button>
+          <button class="sample" aria-pressed="false">files</button>
         </div>
       </div>
+      <p class="note">Save in ~/.config/bloodline/bloodline.conf to reload. <a href="wiki.html#configuration">All keys ↗</a></p>
     </section>
-    <section id="ecosystem" class="spread" aria-labelledby="eco-title">
-      <div class="summary">
-        <h2 id="eco-title">Blood suite</h2>
-        <p>The installer builds the first six programs. Install <code>bterm</code> separately or keep your current terminal.</p>
-      </div>
-      <div class="directory">
-        <dl>
-          <dt>bloodline</dt><dd>Wayland compositor with a memory-safe Blood core and a C bridge to wlroots.</dd>
-          <dt>blctl</dt><dd>Control windows, check your config and inspect rule decisions from the command line.</dd>
-          <dt>bloodline-launcher</dt><dd>Search for apps and run commands from the keyboard.</dd>
-          <dt>bloodline-files</dt><dd>Browse and preview files in a terminal.</dd>
-          <dt>bloodline-bar</dt><dd>Show the active workspace, window count and latest decision.</dd>
-          <dt>bloodline-welcome</dt><dd>Try keybindings and inspect window rules in a guided first session.</dd>
-          <dt>bterm</dt><dd>Optional terminal emulator for <kbd>Mod+Return</kbd>.</dd>
-        </dl>
-      </div>
+    <section id="minimal-suite">
+      <h2>Minimal suite</h2>
+      <dl class="rows">
+        <dt>bloodline + blctl</dt><dd>Manage windows, send commands, and replay placement decisions.</dd>
+        <dt><a href="https://anoma.ly/switchblade/">Switchblade ↗</a></dt><dd>Mod + P opens Anomaly’s Blood and Vulkan launcher. If it’s missing, the built-in bloodline-launcher takes over.</dd>
+        <dt>bterm</dt><dd>Open a terminal with Mod + Return.</dd>
+        <dt>bloodline-files + bloodline-bar</dt><dd>Browse files and keep workspace changes in view.</dd>
+        <dt>bloodline-welcome</dt><dd>Learn the bindings in your first session.</dd>
+      </dl>
+      <a href="ecosystem.html">Explore the ecosystem →</a>
     </section>
-    <section id="install" class="spread" aria-labelledby="install-title">
-      <div class="summary">
-        <h2 id="install-title">Install</h2>
-        <p>Install the <a href="https://github.com/hhungxun/bloodline#prerequisites-fedora">build dependencies</a> first, including wlroots 0.20. The script installs Blood if needed and builds the suite in <code>~/.local/bin</code>.</p>
-        <a class="link" href="install.sh">Read install.sh <svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </div>
-      <div class="workbench">
-        <div class="toolbar">
-          <h3 class="meta">Linux installer</h3>
-          <button data-copy="command"><span>Copy</span><svg aria-hidden="true"><use href="#copy"/></svg></button>
-        </div>
-        <code id="command">curl -fsSL https://hhungxun.github.io/bloodline/install.sh | sh</code>
-        <h3 class="welcome">First session</h3>
-        <p>Run <code>bloodline</code> inside your desktop to start a nested session. On first launch, <code>bloodline-welcome</code> opens in a terminal. Use <kbd>Alt</kbd> as your modifier in a nested session and <kbd>Super</kbd> on a TTY.</p>
-        <div class="actions">
-          <button class="keys link" aria-haspopup="dialog">Keybinds <kbd>/</kbd></button>
-          <a class="link" href="https://github.com/hhungxun/bloodline/blob/main/ROADMAP.md">Roadmap <svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
-          <a class="link" href="#top">Back to top ↑</a>
-        </div>
-      </div>
+    <section id="see-also">
+      <h2>See also</h2>
+      <div class="links"><a href="get-started.html">get-started(7)</a><a href="wiki.html">bloodline.conf(5)</a><a href="news.html">news(7)</a><a href="ecosystem.html">ecosystem(7)</a></div>
     </section>
+    <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>
   </main>
-  <dialog aria-labelledby="keys-title">
-    <div class="toolbar">
-      <h2 id="keys-title">Keybinds</h2>
-      <button id="close-keys" aria-label="Close keybinds"><svg aria-hidden="true"><use href="#close"/></svg></button>
-    </div>
-    <p>Mod is <b>Alt</b> in a nested session and <b>Super</b> on a bare TTY.</p>
-    <dl id="bindings"></dl>
-  </dialog>
-  <div id="notice" role="status"></div>
 </body>
 </html>

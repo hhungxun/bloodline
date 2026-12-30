@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="Release notes and the milestones leading to bloodline 1.0.0.">
+  <title>News — bloodline</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#manual">Skip to manual</a>
+  <aside>
+    <div class="rail-head">
+      <a class="brand" href="index.html">
+        <svg aria-hidden="true" viewBox="0 0 40 48" width="22" height="27" fill="currentColor">
+          <path d="M0 8 8 0H20V48H0ZM24 12A16 16 0 0 1 40 28H24ZM24 32H40A16 16 0 0 1 24 48Z"/>
+        </svg>bloodline
+      </a>
+      <button id="menu" aria-controls="tree" aria-expanded="false">Menu</button>
+    </div>
+    <nav id="tree" aria-label="Manual directory">
+      <div class="directory"><span>./</span>pages</div>
+      <ul>
+        <li><a href="index.html">index</a></li>
+        <li><a href="get-started.html">get-started</a></li>
+        <li><a href="wiki.html">wiki</a></li>
+        <li><a href="news.html" aria-current="page">news</a></li>
+        <li><a href="ecosystem.html">ecosystem</a></li>
+        <li><a href="https://github.com/hhungxun/bloodline">github ↗</a></li>
+      </ul>
+      <div class="directory"><span>./</span>sections</div>
+      <ul>
+        <li><a href="#v1.0.0-rc.1">v1.0.0-rc.1</a></li>
+        <li><a href="#roadmap">Roadmap</a></li>
+      </ul>
+      <div class="rail-foot"><a href="wiki.html#search"><kbd>/</kbd> Search wiki</a></div>
+    </nav>
+  </aside>
+  <main id="manual">
+    <header class="running">
+      <strong>NEWS(7)</strong><span>Blood Wayland Compositor Manual</span><a href="news.html#v1.0.0-rc.1">v1.0.0-rc.1</a>
+    </header>
+    <div class="intro">
+      <h1>News</h1>
+      <p>Release notes and the milestones leading to bloodline 1.0.0.</p>
+    </div>
+    <section id="v1.0.0-rc.1">
+      <h2>v1.0.0-rc.1</h2>
+      <p class="note"><time datetime="2026-12-30">30 December 2026</time> Release candidate 01</p>
+      <h3>Four ways to tile a workspace</h3>
+      <p>Switch between Dwindle BSP, Master–Stack, Columns, and Monocle with <kbd>Mod + D</kbd>. Pinned windows can follow you across workspaces. Workspace 0 holds the scratchpad, leaving 1–99 for regular windows.</p>
+      <h3>Focus and placement</h3>
+      <p>A 45° tab marks the active border. Keyboard focus triggers a single 140 ms crimson pulse. To find out why a window floated, run <code>blctl trace</code> and inspect the rule match. The replay demo runs offline.</p>
+      <h3>Configuration and control</h3>
+      <p>Save <code>bloodline.conf</code> to apply new gaps, borders, and layout settings while windows stay open. Scripts can query the active window and dispatch actions through the private per-display socket.</p>
+      <h3>Desktop integration</h3>
+      <p>The release includes a launcher, file manager, status strip, and first-run guide. Session files, portal preferences, systemd user units, and Arch and Fedora packaging live alongside the compositor.</p>
+      <div class="links"><a href="get-started.html">Install this candidate →</a><a href="https://github.com/hhungxun/bloodline/blob/main/CHANGELOG.md">Full changelog ↗</a></div>
+    </section>
+    <section id="roadmap">
+      <h2>Roadmap</h2>
+      <p>These are proposed checks for the stable 1.0.0 release. Results are still pending.</p>
+      <dl class="rows">
+        <dt>01 / Daily use</dt><dd>Test single-output and mixed-scale desktops through screen sharing, locking, suspend, and resume.</dd>
+        <dt>02 / Replay</dt><dd>Replay an exported Picture-in-Picture trace offline without live effects or private data.</dd>
+        <dt>03 / Verification</dt><dd>Run at least 10,000 generated action sequences per candidate and keep regressions for broken invariants.</dd>
+        <dt>04 / Reliability</dt><dd>Complete 24 hours of headless testing and eight hours on hardware for each supported GPU family.</dd>
+        <dt>05 / Rendering</dt><dd>Measure frame times at 60 and 120 Hz and check for unnecessary redraws on an idle desktop.</dd>
+        <dt>06 / Distribution</dt><dd>Publish the support matrix, verify upgrades and rollback, then ship checksums and known limitations.</dd>
+      </dl>
+      <a href="https://github.com/hhungxun/bloodline/blob/main/ROADMAP.md">Read the roadmap ↗</a>
+    </section>
+    <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>
+  </main>
+</body>
+</html>

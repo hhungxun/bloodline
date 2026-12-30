@@ -249,7 +249,7 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                     let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
                 }
                 .SpawnLauncher => {
-                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-launcher")
+                    let _ = bloodline.ffi.WaylandBackend.spawn_launcher()
                 }
                 .SpawnTutorial => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
@@ -298,7 +298,7 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                     let _ = bloodline.ffi.WaylandBackend.spawn_terminal()
                 }
                 .SpawnLauncher => {
-                    let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-launcher")
+                    let _ = bloodline.ffi.WaylandBackend.spawn_launcher()
                 }
                 .SpawnTutorial => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")

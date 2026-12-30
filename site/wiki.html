@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="Look up bloodline.conf settings, tiling behavior, shortcuts, IPC commands, and Wayland protocols.">
+  <title>Wiki — bloodline</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#manual">Skip to manual</a>
+  <aside>
+    <div class="rail-head">
+      <a class="brand" href="index.html">
+        <svg aria-hidden="true" viewBox="0 0 40 48" width="22" height="27" fill="currentColor">
+          <path d="M0 8 8 0H20V48H0ZM24 12A16 16 0 0 1 40 28H24ZM24 32H40A16 16 0 0 1 24 48Z"/>
+        </svg>bloodline
+      </a>
+      <button id="menu" aria-controls="tree" aria-expanded="false">Menu</button>
+    </div>
+    <nav id="tree" aria-label="Manual directory">
+      <div class="directory"><span>./</span>pages</div>
+      <ul>
+        <li><a href="index.html">index</a></li>
+        <li><a href="get-started.html">get-started</a></li>
+        <li><a href="wiki.html" aria-current="page">wiki</a></li>
+        <li><a href="news.html">news</a></li>
+        <li><a href="ecosystem.html">ecosystem</a></li>
+        <li><a href="https://github.com/hhungxun/bloodline">github ↗</a></li>
+      </ul>
+      <div class="directory"><span>./</span>sections</div>
+      <ul>
+        <li><a href="#configuration">Configuration</a></li>
+        <li><a href="#layouts">Layouts</a></li>
+        <li><a href="#keybinds">Keybinds</a></li>
+        <li><a href="#blctl-ipc">blctl IPC</a></li>
+        <li><a href="#protocols">Protocols</a></li>
+      </ul>
+      <div class="rail-foot"><a href="wiki.html#search"><kbd>/</kbd> Search wiki</a></div>
+    </nav>
+  </aside>
+  <main id="manual">
+    <header class="running">
+      <strong>BLOODLINE.CONF(5)</strong><span>Blood Wayland Compositor Manual</span><a href="news.html#v1.0.0-rc.1">v1.0.0-rc.1</a>
+    </header>
+    <div class="intro">
+      <h1>Wiki</h1>
+      <p>Look up bloodline.conf settings, tiling behavior, shortcuts, IPC commands, and Wayland protocols.</p>
+    </div>
+    <div class="filter">
+      <label for="search">/</label>
+      <input type="search" id="search" aria-label="Filter reference" placeholder="Filter keys, bindings, protocols…" autocomplete="off" spellcheck="false">
+      <output id="count" for="search"></output>
+      <button id="clear" hidden>Clear</button>
+    </div>
+    <p class="note">Press / to search or Esc to clear.</p>
+    <p id="empty" hidden>No matching entries. Try “gap”, “Mod”, or “trace”.</p>
+    <section id="configuration">
+      <h2>Configuration</h2>
+      <p>Edit <code>~/.config/bloodline/bloodline.conf</code> using one assignment per line. Saving reloads the file. Try the <a href="index.html#live-config">live presets</a> to compare borders.</p>
+      <dl class="rows">
+        <dt>layout = dwindle</dt><dd>Select <code>dwindle</code>, <code>master</code>, <code>columns</code>, or <code>monocle</code>.</dd>
+        <dt>master_percent = 55</dt><dd>Set the primary split percentage for Dwindle and Master–Stack. Range 10–90.</dd>
+        <dt>outer_gap = 8</dt><dd>Leave 0–256 pixels between tiles and the workspace edge.</dd>
+        <dt>inner_gap = 8</dt><dd>Leave 0–256 pixels between neighboring tiles.</dd>
+        <dt>border_width = 2</dt><dd>Draw a border 0–16 pixels wide. Set 0 for a borderless window.</dd>
+        <dt>border_active_color = #ff4769</dt><dd>Focused border. Colors accept #RRGGBB and #RRGGBBAA.</dd>
+        <dt>border_inactive_color = #686270</dt><dd>Border of a window without focus.</dd>
+        <dt>border_pulse_color = #ff8292</dt><dd>Starting color of the keyboard focus pulse.</dd>
+        <dt>focus_tab = true</dt><dd>Show a small tab with a 45° cut on the focused window.</dd>
+        <dt>animations_enabled = true</dt><dd>Enable animated changes to window geometry.</dd>
+        <dt>animation_duration_ms = 160</dt><dd>Set the length of a layout transition, up to 1500 ms.</dd>
+        <dt>pulse_duration_ms = 140</dt><dd>Set the length of the focus pulse, up to 1000 ms.</dd>
+        <dt>reduced_motion = false</dt><dd>Request reduced motion for focus and placement changes.</dd>
+        <dt>high_contrast = false</dt><dd>Request the high-contrast theme.</dd>
+        <dt>focus_follows_mouse = true</dt><dd>Let the pointer change the focused window.</dd>
+        <dt>rule = app_id:pavucontrol|float|center</dt><dd>Match a case-sensitive app ID substring and center the floating window. Separate matchers and actions with a pipe.</dd>
+        <dt>rule = title:Picture-in-Picture|float|pin</dt><dd>Match a title substring and pin the floating player across workspaces. Other actions include <code>tile</code>, <code>fullscreen</code>, and <code>ws:3</code>.</dd>
+        <dt>exec-once = bloodline-bar</dt><dd>Start a command once at session launch. Saving the file again leaves it running.</dd>
+      </dl>
+    </section>
+    <section id="layouts">
+      <h2>Layouts</h2>
+      <dl class="rows">
+        <dt>Dwindle BSP</dt><dd>Split the longer axis, tile one window, then repeat in the remaining space. The default split is 55%.</dd>
+        <dt>Master–Stack</dt><dd>Give the primary client a column on the left and stack the other clients on the right.</dd>
+        <dt>Columns</dt><dd>Split the available width equally between clients.</dd>
+        <dt>Monocle</dt><dd>Give each client the entire usable area and cycle focus to change which is visible.</dd>
+        <dt>Floating</dt><dd>Take a window out of the tiling tree. Pinned floating windows follow you across workspaces.</dd>
+      </dl>
+    </section>
+    <section id="keybinds">
+      <h2>Keybinds</h2>
+      <p>Mod is <kbd>Alt</kbd> in a nested session and <kbd>Super</kbd> on a TTY. Override it at launch with <code>BLOODLINE_MOD=alt</code> or <code>BLOODLINE_MOD=super</code>.</p>
+      <dl class="rows">
+        <dt>Mod + Return</dt><dd>Launch a terminal. Set <code>$TERMINAL</code> to override the default.</dd>
+        <dt>Mod + P</dt><dd>Open <a href="https://anoma.ly/switchblade/">Switchblade</a>, the preferred launcher. The built-in <code>bloodline-launcher</code> is the fallback.</dd>
+        <dt>Mod + D</dt><dd>Cycle Dwindle BSP → Master–Stack → Columns → Monocle.</dd>
+        <dt>Mod + Arrows</dt><dd>Move focus in the chosen direction.</dd>
+        <dt>Mod + Shift + Arrows</dt><dd>Swap windows in the chosen direction.</dd>
+        <dt>Mod + J / K / Tab</dt><dd>Cycle focus between clients.</dd>
+        <dt>Mod + Space</dt><dd>Toggle floating for the current window.</dd>
+        <dt>Mod + F</dt><dd>Toggle fullscreen.</dd>
+        <dt>Mod + M</dt><dd>Promote the focused window to master.</dd>
+        <dt>Mod + H / L</dt><dd>Shrink or grow the master split.</dd>
+        <dt>Mod + G / N</dt><dd>Toggle a tabbed group or cycle its tabs.</dd>
+        <dt>Mod + R</dt><dd>Enter the resize submap. Press Esc to leave it.</dd>
+        <dt>Mod + S</dt><dd>Toggle the scratchpad on workspace 0.</dd>
+        <dt>Mod + Shift + S</dt><dd>Send the focused client to the scratchpad.</dd>
+        <dt>Mod + 1–9</dt><dd>Switch to the numbered workspace.</dd>
+        <dt>Mod + Shift + 1–9</dt><dd>Move a window to the numbered workspace.</dd>
+        <dt>Mod + O</dt><dd>Focus the next monitor.</dd>
+        <dt>Mod + left / right drag</dt><dd>Move or resize a window with the mouse.</dd>
+        <dt>Mod + Shift + C</dt><dd>Reload bloodline.conf manually.</dd>
+        <dt>Mod + /</dt><dd>Reopen the bloodline-welcome tutorial.</dd>
+        <dt>Mod + Q</dt><dd>Close the focused client.</dd>
+        <dt>Mod + Esc / Mod + Shift + E</dt><dd>Quit bloodline.</dd>
+      </dl>
+    </section>
+    <section id="blctl-ipc">
+      <h2>blctl IPC</h2>
+      <p>Live commands use the private Unix socket at <code>$XDG_RUNTIME_DIR/bloodline/&lt;display&gt;.sock</code>.</p>
+      <dl class="rows">
+        <dt>blctl ping</dt><dd>Check the socket. A running compositor replies <code>pong</code>.</dd>
+        <dt>blctl activewindow</dt><dd>Return the focused client as JSON, or an empty object when nothing has focus.</dd>
+        <dt>blctl windows --json</dt><dd>List managed windows as JSON.</dd>
+        <dt>blctl workspaces</dt><dd>Inspect the active workspaces.</dd>
+        <dt>blctl monitors</dt><dd>List connected outputs.</dd>
+        <dt>blctl keyword inner_gap 12</dt><dd>Change a setting for the running session. Edit bloodline.conf to keep it across reloads.</dd>
+        <dt>blctl dispatch workspace 3</dt><dd>Switch to workspace 3. The dispatch command accepts workspace numbers 1–99.</dd>
+        <dt>blctl dispatch layout master</dt><dd>Switch to Master–Stack. Also accepts dwindle, columns, and monocle.</dd>
+        <dt>blctl trace</dt><dd>Print recent redacted placement decisions. Use <code>blctl trace --json</code> for scripts.</dd>
+        <dt>blctl replay-demo</dt><dd>Replay a built-in sequence offline and print the resulting window count.</dd>
+        <dt>blctl config check ~/.config/bloodline/bloodline.conf</dt><dd>Validate a file offline. Without a path, this reads bloodline.conf in the current directory.</dd>
+        <dt>blctl reload</dt><dd>Queue a manual configuration reload.</dd>
+      </dl>
+    </section>
+    <section id="protocols">
+      <h2>Wayland protocols</h2>
+      <dl class="rows">
+        <dt>xdg-shell</dt><dd>Display application windows and pop-ups.</dd>
+        <dt>wlr-layer-shell-v1</dt><dd>Place panels and launchers on desktop layers. Exclusive zones reserve room for bars.</dd>
+        <dt>cursor-shape-v1</dt><dd>Let clients request a named pointer shape.</dd>
+        <dt>xdg-output</dt><dd>Describe output names, positions, and logical dimensions.</dd>
+        <dt>xdg-activation</dt><dd>Use activation tokens for requests to focus a surface.</dd>
+        <dt>gamma-control</dt><dd>Allow a client to adjust the gamma tables of an output.</dd>
+        <dt>fractional-scale</dt><dd>Communicate preferred non-integer scales to clients. The viewporter protocol maps their buffers to the surface.</dd>
+      </dl>
+    </section>
+    <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>
+  </main>
+</body>
+</html>

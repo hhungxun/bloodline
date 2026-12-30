@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="The Blood desktop tools, layer-shell clients, and shell commands that work with bloodline.">
+  <title>Ecosystem — bloodline</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#manual">Skip to manual</a>
+  <aside>
+    <div class="rail-head">
+      <a class="brand" href="index.html">
+        <svg aria-hidden="true" viewBox="0 0 40 48" width="22" height="27" fill="currentColor">
+          <path d="M0 8 8 0H20V48H0ZM24 12A16 16 0 0 1 40 28H24ZM24 32H40A16 16 0 0 1 24 48Z"/>
+        </svg>bloodline
+      </a>
+      <button id="menu" aria-controls="tree" aria-expanded="false">Menu</button>
+    </div>
+    <nav id="tree" aria-label="Manual directory">
+      <div class="directory"><span>./</span>pages</div>
+      <ul>
+        <li><a href="index.html">index</a></li>
+        <li><a href="get-started.html">get-started</a></li>
+        <li><a href="wiki.html">wiki</a></li>
+        <li><a href="news.html">news</a></li>
+        <li><a href="ecosystem.html" aria-current="page">ecosystem</a></li>
+        <li><a href="https://github.com/hhungxun/bloodline">github ↗</a></li>
+      </ul>
+      <div class="directory"><span>./</span>sections</div>
+      <ul>
+        <li><a href="#essentials">Essentials</a></li>
+        <li><a href="#layer-shell">Layer shell</a></li>
+        <li><a href="#scripting">Scripting</a></li>
+      </ul>
+      <div class="rail-foot"><a href="wiki.html#search"><kbd>/</kbd> Search wiki</a></div>
+    </nav>
+  </aside>
+  <main id="manual">
+    <header class="running">
+      <strong>ECOSYSTEM(7)</strong><span>Blood Wayland Compositor Manual</span><a href="news.html#v1.0.0-rc.1">v1.0.0-rc.1</a>
+    </header>
+    <div class="intro">
+      <h1>Ecosystem</h1>
+      <p>The Blood desktop tools, layer-shell clients, and shell commands that work with bloodline.</p>
+    </div>
+    <section id="essentials">
+      <h2>Essentials</h2>
+      <dl class="rows">
+        <dt>bloodline</dt><dd>A Wayland compositor with tiling and floating windows. Run <code>bloodline --demo</code> to inspect a layout without a display.</dd>
+        <dt>blctl</dt><dd>Query a running compositor, dispatch an action, or replay a sample trace offline.</dd>
+        <dt><a href="https://anoma.ly/switchblade/">Switchblade ↗</a></dt><dd>The preferred launcher on <kbd>Mod + P</kbd>. Anomaly’s native Blood and Vulkan keyboard launcher for Linux is installed separately.</dd>
+        <dt>bloodline-launcher</dt><dd>The built-in fallback when Switchblade is missing. Type part of an application name to search XDG desktop entries and window manager actions.</dd>
+        <dt>bloodline-files</dt><dd>List, find, and preview files in a terminal. Try <code>bloodline-files list ~/.config</code>.</dd>
+        <dt>bloodline-bar</dt><dd>Read workspace and decision trace information from the private IPC socket.</dd>
+        <dt>bloodline-welcome</dt><dd>Start the interactive first-run tutorial with <kbd>Mod + /</kbd> or print the bindings with <code>bloodline-welcome --quick</code>.</dd>
+        <dt>bterm</dt><dd>The preferred Blood terminal for <kbd>Mod + Return</kbd>. Install it separately or choose a terminal with <code>$TERMINAL</code>.</dd>
+      </dl>
+    </section>
+    <section id="layer-shell">
+      <h2>Layer shell</h2>
+      <p>Waybar, Fuzzel, and Mako run as ordinary Wayland clients through <code>wlr-layer-shell-v1</code>. Install the clients you want with your package manager.</p>
+      <h3>Waybar and Mako</h3>
+      <p>To start a panel and a notification daemon when you log in, add these lines to <code>~/.config/bloodline/bloodline.conf</code>. Start a new session to run them. Waybar’s exclusive zone keeps tiled windows clear of the panel.</p>
+      <div class="snippet multi">
+        <pre><code id="autostart">exec-once = waybar
+exec-once = mako</code></pre>
+        <button class="copy" data-copy="autostart">Copy</button>
+      </div>
+      <h3>Fuzzel</h3>
+      <p>Run Fuzzel on demand in a terminal. It opens a launcher overlay and leaves the default <kbd>Mod + P</kbd> binding intact.</p>
+      <div class="snippet">
+        <pre><code id="fuzzel">fuzzel</code></pre>
+        <button class="copy" data-copy="fuzzel">Copy</button>
+      </div>
+    </section>
+    <section id="scripting">
+      <h2>blctl scripting</h2>
+      <p>Run these commands inside a bloodline session. The first example checks the socket before switching workspace and choosing a layout.</p>
+      <div class="snippet multi">
+        <pre><code id="dispatch">if [ "$(blctl ping)" = pong ]; then
+  blctl dispatch workspace 3
+  blctl dispatch layout columns
+fi</code></pre>
+        <button class="copy" data-copy="dispatch">Copy</button>
+      </div>
+      <p>For a status script, extract the focused application ID with <code>jq</code>. The fallback covers a workspace with no focused window.</p>
+      <div class="snippet">
+        <pre><code id="focused">blctl activewindow | jq -r '.app_id // "desktop"'</code></pre>
+        <button class="copy" data-copy="focused">Copy</button>
+      </div>
+      <p>Try wider gaps and inspect the latest decisions. To restore the settings on disk, run <code>blctl reload</code>.</p>
+      <div class="snippet multi">
+        <pre><code id="trace">blctl keyword inner_gap 12
+blctl trace</code></pre>
+        <button class="copy" data-copy="trace">Copy</button>
+      </div>
+      <a href="wiki.html#blctl-ipc">IPC reference →</a>
+    </section>
+    <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>
+  </main>
+</body>
+</html>
