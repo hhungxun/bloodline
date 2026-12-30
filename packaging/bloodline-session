@@ -1,0 +1,25 @@
+#!/bin/sh
+# bloodline-session — Wayland session launcher with systemd/D-Bus environment activation
+set -eu
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=bloodline
+export XDG_SESSION_DESKTOP=bloodline
+
+if command -v systemctl >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; then
+    systemctl --user import-environment \
+        WAYLAND_DISPLAY \
+        XDG_CURRENT_DESKTOP \
+        XDG_SESSION_TYPE \
+        XDG_SESSION_DESKTOP \
+        PATH 2>/dev/null || true
+fi
+
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd \
+        XDG_CURRENT_DESKTOP=bloodline \
+        XDG_SESSION_TYPE=wayland \
+        XDG_SESSION_DESKTOP=bloodline 2>/dev/null || true
+fi
+
+exec bloodline "$@"

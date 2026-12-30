@@ -1,0 +1,44 @@
+.TH BLCTL 1 "2026-12-30" "bloodline 1.0.0-rc.1" "User Commands"
+.SH NAME
+blctl \- IPC controller, config checker, and trace replayer for bloodline
+.SH SYNOPSIS
+.B blctl
+.I command
+[\fIargs...\fR]
+.SH DESCRIPTION
+.B blctl
+communicates with a running
+.BR bloodline (1)
+compositor over its private per-display Unix domain socket, validates
+configuration files, and replays deterministic decision traces offline.
+.SH COMMANDS
+.TP
+.B ping
+Verify the compositor IPC socket is responsive.
+.TP
+.B windows
+Return JSON list of managed windows.
+.TP
+.B workspaces
+Return JSON summary of active workspaces.
+.TP
+.B monitors
+Return JSON list of connected outputs.
+.TP
+.B trace
+Print the redacted decision trace from the running compositor.
+.TP
+.B dispatch \fIaction...\fR
+Dispatch a live compositor action (e.g. \fBworkspace 3\fR, \fBlayout dwindle\fR,
+\fBspecial\fR, \fBtogglegroup\fR, \fBexit\fR).
+.TP
+.B reload
+Reload \fI~/.config/bloodline/bloodline.conf\fR live.
+.TP
+.B config check \fR[\fIpath\fR]
+Validate a bloodline configuration file offline.
+.TP
+.B replay-demo
+Run the deterministic offline decision-trace replay verifier.
+.SH SEE ALSO
+.BR bloodline (1)

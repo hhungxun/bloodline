@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  site-and-packaging:
+    name: Validate site & packaging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify site is self-contained
+        run: |
+          test -f site/index.html
+          test -f site/styles.css
+          test -f site/app.js
+          test -f site/logo.svg
+          ! grep -q '\.\./assets/' site/index.html
+          node --check site/app.js
+      - name: Validate shell scripts
+        run: |
+          sh -n packaging/bloodline-session
+
+  build-and-test:
+    name: Blood check, lint, test & build (Fedora)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system build dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            clang lld make curl tar gzip \
+            wlroots-devel wayland-protocols-devel libxkbcommon-devel pixman-devel
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Check, lint, test, and build all binaries
+        run: |
+          make all
+      - name: Headless Wayland + IPC smoke test
+        run: |
+          make smoke

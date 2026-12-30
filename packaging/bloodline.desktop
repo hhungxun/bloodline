@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=bloodline
 Comment=Obsidian & Crimson hybrid Wayland compositor written in Blood
-Exec=bloodline
+Exec=bloodline-session
 Type=Application
 DesktopNames=bloodline
+Keywords=wayland;wm;compositor;tiling;blood;

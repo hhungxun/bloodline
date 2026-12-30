@@ -1337,7 +1337,12 @@ int32_t bloodline_backend_spawn_terminal(void) {
     pid_t pid = fork();
     if (pid == 0) {
         setsid();
-        const char *terms[] = { "foot", "alacritty", "kitty", "ptyxis", "gnome-terminal", "weston-terminal", "xterm", NULL };
+        const char *env_term = getenv("TERMINAL");
+        if (env_term && env_term[0] != '\0') {
+            execlp(env_term, env_term, (char *)NULL);
+        }
+        /* Prefer Blood-native bterm first, then standard Wayland/X11 terminals */
+        const char *terms[] = { "bterm", "foot", "alacritty", "kitty", "ptyxis", "gnome-terminal", "weston-terminal", "xterm", NULL };
         for (int i = 0; terms[i]; i++) {
             execlp(terms[i], terms[i], (char *)NULL);
         }

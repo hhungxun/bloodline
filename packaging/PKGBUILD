@@ -1,0 +1,46 @@
+# Maintainer: hhungxun <hhungxun@users.noreply.github.com>
+pkgname=bloodline-git
+pkgver=1.0.0.rc1
+pkgrel=1
+pkgdesc="Obsidian & Crimson hybrid Wayland compositor and desktop suite written in Blood"
+arch=('x86_64' 'aarch64')
+url="https://github.com/hhungxun/bloodline"
+license=('MIT')
+depends=(
+  'wlroots0.20'
+  'wayland'
+  'libxkbcommon'
+  'pixman'
+)
+makedepends=(
+  'git'
+  'clang'
+  'lld'
+  'wayland-protocols'
+)
+optdepends=(
+  'bterm: Blood-native desktop terminal (preferred)'
+  'foot: lightweight Wayland terminal fallback'
+  'xdg-desktop-portal-wlr: screensharing and screenshot portal'
+  'xdg-desktop-portal-gtk: file picker and settings portal'
+)
+provides=('bloodline')
+conflicts=('bloodline')
+source=("git+https://github.com/hhungxun/bloodline.git")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/bloodline"
+  make build
+}
+
+check() {
+  cd "$srcdir/bloodline"
+  make check lint test
+}
+
+package() {
+  cd "$srcdir/bloodline"
+  make DESTDIR="$pkgdir" PREFIX=/usr install
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

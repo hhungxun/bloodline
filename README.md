@@ -11,72 +11,75 @@
 </p>
 
 <p align="center">
+  <a href="https://hhungxun.github.io/bloodline/">Website</a> ·
   <a href="BRAND.md">Brand &amp; Visual Identity</a> ·
-  <a href="ROADMAP.md">v1.0 Roadmap</a>
+  <a href="ROADMAP.md">v1.0 Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
 
 ## Why bloodline?
 
-* **Deterministic, memory-safe core:** All window policy, layouts, workspaces, window rules, groups, and submaps live in pure Blood ([wm.blood](wm.blood), [layout.blood](layout.blood), [rules.blood](rules.blood)) — no GC pauses, no C memory corruption in WM state, and every transition is unit-tested on both Blood's VM and native runner.
-* **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` event/placement ABI.
-* **Obsidian & Crimson identity:** Built around a single recognizable gesture — a 45°-cut focus tab, a one-shot crimson **Pulse** on keyboard focus, and inspectable, replayable window decisions. See [BRAND.md](BRAND.md) and [ROADMAP.md](ROADMAP.md).
+* **Deterministic, memory-safe core:** All window policy, layouts, workspaces, window rules, groups, submaps, animations, and decision traces live in pure Blood ([wm.blood](wm.blood), [layout.blood](layout.blood), [rules.blood](rules.blood), [anim.blood](anim.blood), [trace.blood](trace.blood)) — no GC pauses, no C memory corruption in WM state, and verified with both unit tests and `pkg/verify` property proofs ([verify_tests.blood](verify_tests.blood)).
+* **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` ABI guarded by compile-time `_Static_assert` checks.
+* **Obsidian & Crimson identity:** Built around a single recognizable gesture — a 45°-cut focus tab, a 140 ms one-shot crimson **Pulse** on keyboard focus, and inspectable, replayable window decisions. See [BRAND.md](BRAND.md).
 
-## Current Status (`v0.1` + Phase 2 Core)
+## Blood Ecosystem Integration (Don't Reinvent the Wheel)
 
-* **Working Wayland compositor (`wlroots-0.20`):** Boots nested in Wayland/X11, headless (`WLR_BACKENDS=headless`), or on TTY/DRM with `wlr_scene` tiled/floating/fullscreen layers, `xdg-shell` toplevels & popups, seat keyboard (`xkbcommon`) & pointer/cursor support.
-* **Hybrid layouts:** Master–Stack, Dwindle (BSP), Columns, and Monocle with configurable inner/outer gaps.
-* **Multi-monitor & workspaces:** Independent outputs, dynamic workspaces (`1..=99`), Hyprland-style cross-monitor workspace switching, and special scratchpad workspace (`0`).
-* **Window policy:** Directional focus & swap, interactive `Mod+LMB` move / `Mod+RMB` resize, declarative window rules (auto-float, size, center, pin), tabbed window groups, and modal resize submap.
+`bloodline` integrates directly with existing tools from the [Made with Blood](https://madewithblood.com/) community and only ships Linux companions where a Wayland-native Blood tool does not yet exist:
 
-## Blood-Native Desktop Suite
-
-Everything in `bloodline` is written in Blood (zero Python/shell glue, shared `Obsidian & Crimson` theme and IPC types):
-
-* **`bloodline`** ([main.blood](main.blood)) — Hybrid Wayland compositor (`wlroots-0.20` C FFI bridge, Obsidian & Crimson borders + focus tab, `xdg-decoration`, `primary-selection`, `data-control`, `screencopy`, `idle-notify`/`inhibit`, `fractional-scale`, `output-management`, `tearing-control`, `session-lock`, Pulse animator, redacted decision trace).
-* **`blctl`** ([ctl.blood](ctl.blood)) — Live Unix-socket IPC controller, config validator (`blctl config check`), and offline deterministic trace replayer (`blctl replay-demo`).
-* **`bloodline-launcher`** ([launcher.blood](launcher.blood)) — Fuzzy command palette & XDG `.desktop` app launcher with built-in Blood ecosystem entries (`Bloodshot`, `Blood Transfusion`, `Blood Browser`, and live WM actions).
-* **`bloodline-files`** ([files.blood](files.blood)) — Pure Blood file manager (`list`, `find`, `preview`, `cp`, `mv`, `mkdir`, `rm`) using Blood's typed `std.sys.Fs` effect.
-* **`bloodline-bar`** ([bar.blood](bar.blood)) — Obsidian & Crimson workspace strip and decision-trace HUD connected to `bloodline` over IPC.
-* **`site/`** — Gothic editorial landing site (`site/index.html`) with interactive Dwindle/Master–Stack/Pulse/Inspector demos.
+| Role | Tool | Source / Notes |
+| --- | --- | --- |
+| **Terminal** | **`bterm`** (preferred first in `Mod+Return` & launcher) | Community Blood native-UI terminal (`@anomalyco`); falls back to `$TERMINAL`, `foot`, `alacritty`, `kitty`, etc. |
+| **Code Editor** | **`Fleam`** | Native code editor written in Blood (`@anartz`, in `bloodline-launcher`) |
+| **Browser** | **`Blood Browser`** | Headless Blood browser (`context-dot-dev/blood-browser`, in `bloodline-launcher`) |
+| **Media & Utilities** | **`Bloodshot`**, **`Blood Transfusion`**, **`BloodWhite`** | Blood film studio, file drop, and system cleaner (in `bloodline-launcher`) |
+| **CLI Suite** | **`bgrep`**, **`bfd`**, **`bjq`**, **`bmd`**, **`bdu`**, **`bbat`**, **`bcsv`** | High-speed Blood CLI tools |
+| **Pure-Blood Wayland** | **`bwl`** / **`argos`** (`@ribelo`) | Future roadmap reference for replacing C protocol glue with pure-Blood Wayland wire codecs |
+| **Compositor & IPC** | **`bloodline`**, **`blctl`** | Core compositor + private per-display Unix-socket IPC controller |
+| **Linux Companions** | **`bloodline-launcher`**, **`bloodline-files`**, **`bloodline-bar`** | Fill the current Linux/Wayland gap (existing Blood file managers like `VeinExplorer` and `WinBlood` are Windows-only) |
 
 ## Architecture
 
 * [types.blood](types.blood) — `@repr(C)` `Rect`, `Placement`, `CompositorEvent`, plus `Monitor`, `Window`, `WindowRule`, `DragState`, `Action`
-* [layout.blood](layout.blood) — Master–Stack, Dwindle (BSP), Columns, and Monocle tiling algorithms
+* [layout.blood](layout.blood) — Dwindle (BSP), Master–Stack, Columns, and Monocle tiling algorithms
 * [rules.blood](rules.blood) — Declarative window-rule matching & defaults (`pavucontrol`, `nm-connection-editor`, `Picture-in-Picture`)
-* [wm.blood](wm.blood) — Pure `WmState` state machine (multi-monitor, workspaces, scratchpad, groups, submaps, drag/resize)
-* [wm_tests.blood](wm_tests.blood) — Unit tests covering layouts, multi-monitor, drag/resize, rules, groups, scratchpad, and submaps
-* [ffi.blood](ffi.blood) — Effect-tracked `extern service WaylandBackend`
-* [c/bridge.h](c/bridge.h) & [c/bridge.c](c/bridge.c) — `wlroots-0.20` / `wayland-server` compositor shim
-* [main.blood](main.blood) — Compositor event loop and `--demo` mode
+* [wm.blood](wm.blood) — Pure `WmState` state machine (multi-monitor, dynamic & special workspaces, groups, submaps, drag/resize)
+* [anim.blood](anim.blood) & [trace.blood](trace.blood) — 140 ms cubic-bézier **Pulse** animator and redacted decision-trace inspector / deterministic replay
+* [config.blood](config.blood) & [ipc.blood](ipc.blood) — Live-reloadable config parser (`bloodline.conf`) and JSON IPC protocol
+* [wm_tests.blood](wm_tests.blood) & [verify_tests.blood](verify_tests.blood) — Unit tests + `pkg/verify` property proofs
+* [ffi.blood](ffi.blood), [c/bridge.h](c/bridge.h), [c/bridge.c](c/bridge.c) — `wlroots-0.20` / `wayland-server` compositor shim
+* [packaging/](packaging/) — `bloodline-session`, `bloodline.desktop`, `bloodline-portals.conf`, `systemd` user units, Arch `PKGBUILD`, Fedora `bloodline.spec`
+* [docs/man/](docs/man/) — `bloodline(1)` and `blctl(1)` man pages
+* [site/](site/) — Self-contained gothic editorial website deployed to GitHub Pages
 
 ## Prerequisites (Fedora)
 
 ```bash
-sudo dnf install clang lld wlroots-devel wayland-protocols-devel
+sudo dnf install clang lld wlroots-devel wayland-protocols-devel libxkbcommon-devel pixman-devel
+curl -fsSL https://blood-lang.org/install.sh | sh
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-## Build, Test & Run
+## Build, Test, Install & Run
 
 ```bash
-# Typecheck, lint, test (VM & native), and build
-blood check
-blood lint
-blood test --engine vm
-blood test
-blood build
+# Typecheck, lint, test (VM & native), build all 5 binaries, and validate site/packaging
+make all
 
-# Run nested Wayland compositor (uses Alt as Mod when nested, Super on TTY)
+# Run headless Wayland + private Unix-socket IPC smoke test
+make smoke
+
+# Install binaries, wayland-sessions entry, XDG portals, systemd units, and man pages
+sudo make install
+
+# Run nested Wayland compositor (Alt = Mod when nested, Super = Mod on TTY)
 ./bloodline
 
 # Or run the pure-Blood layout summary demo without a display
 ./bloodline --demo
-
-# Headless smoke test
-WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodline
 ```
 
 ## Default Keybinds
@@ -85,7 +88,7 @@ WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodline
 
 | Binding | Action |
 | --- | --- |
-| `Mod + Return` | Spawn terminal (`foot` / `alacritty` / `kitty` / `ptyxis` / `xterm`) |
+| `Mod + Return` | Spawn terminal (`$TERMINAL` → `bterm` → `foot` → `alacritty` → `kitty` → `xterm`) |
 | `Mod + Q` | Close focused window |
 | `Mod + J` / `Mod + K` / `Mod + Tab` | Cycle focus |
 | `Mod + Space` | Toggle floating |
@@ -97,3 +100,7 @@ WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 ./bloodline
 | `Mod + O` | Focus next monitor |
 | `Mod + LMB` / `Mod + RMB` drag | Move / resize window |
 | `Mod + Esc` or `Mod + Shift + E` | Quit `bloodline` |
+
+## License
+
+MIT — see [LICENSE](LICENSE).

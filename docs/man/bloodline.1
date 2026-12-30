@@ -1,0 +1,40 @@
+.TH BLOODLINE 1 "2026-12-30" "bloodline 1.0.0-rc.1" "User Commands"
+.SH NAME
+bloodline \- Obsidian & Crimson hybrid Wayland compositor written in Blood
+.SH SYNOPSIS
+.B bloodline
+[\fB\-\-demo\fR]
+.SH DESCRIPTION
+.B bloodline
+is a hybrid (tiling and floating) Wayland window manager written in Blood on top
+of a thin \fBwlroots\-0.20\fR C FFI bridge. All window policy, layouts,
+workspaces, rules, animations, config parsing, and decision traces run in pure
+Blood.
+.SH OPTIONS
+.TP
+.B \-\-demo
+Run a deterministic pure-Blood layout calculation demo without initializing a
+Wayland display.
+.SH ENVIRONMENT
+.TP
+.B BLOODLINE_MOD
+Override the primary modifier key (\fBsuper\fR or \fBalt\fR). Defaults to
+\fBalt\fR when nested inside Wayland/X11 and \fBsuper\fR on a bare TTY.
+.TP
+.B TERMINAL
+Preferred terminal emulator for \fBMod+Return\fR. Defaults to \fBbterm\fR,
+falling back to \fBfoot\fR, \fBalacritty\fR, \fBkitty\fR, \fBptyxis\fR,
+\fBgnome-terminal\fR, \fBweston-terminal\fR, and \fBxterm\fR.
+.TP
+.B BLOODLINE_SOCKET
+Override the private Unix-domain IPC socket path (defaults to
+\fI$XDG_RUNTIME_DIR/bloodline/$WAYLAND_DISPLAY.sock\fR).
+.SH FILES
+.TP
+.I ~/.config/bloodline/bloodline.conf
+User configuration file (supports live reload via \fBblctl reload\fR).
+.TP
+.I /usr/share/bloodline/bloodline.conf
+Default system configuration template.
+.SH SEE ALSO
+.BR blctl (1)

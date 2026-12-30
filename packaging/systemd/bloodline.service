@@ -1,0 +1,18 @@
+[Unit]
+Description=bloodline Wayland compositor session
+BindsTo=graphical-session.target
+Before=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+Before=xdg-desktop-autostart.target
+
+[Service]
+Slice=session.slice
+Type=simple
+ExecStart=/usr/local/bin/bloodline
+ExecStopPost=-/usr/bin/systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=bloodline-session.target
