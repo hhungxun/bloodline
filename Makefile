@@ -60,6 +60,8 @@ install: build
 	install -Dm644 packaging/bloodline.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/bloodline.desktop
 	install -Dm644 packaging/bloodline-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/bloodline-portals.conf
 	install -Dm644 bloodline.conf $(DESTDIR)$(DATADIR)/bloodline/bloodline.conf
+	install -Dm644 packaging/waybar/config.jsonc $(DESTDIR)$(DATADIR)/bloodline/waybar/config.jsonc
+	install -Dm644 packaging/waybar/style.css $(DESTDIR)$(DATADIR)/bloodline/waybar/style.css
 	install -Dm644 packaging/systemd/bloodline.service $(DESTDIR)$(SYSTEMD_USER_DIR)/bloodline.service
 	install -Dm644 packaging/systemd/bloodline-session.target $(DESTDIR)$(SYSTEMD_USER_DIR)/bloodline-session.target
 	install -Dm644 docs/man/bloodline.1 $(DESTDIR)$(MANDIR)/man1/bloodline.1
@@ -76,6 +78,8 @@ uninstall:
 	      $(DESTDIR)$(DATADIR)/wayland-sessions/bloodline.desktop \
 	      $(DESTDIR)$(DATADIR)/xdg-desktop-portal/bloodline-portals.conf \
 	      $(DESTDIR)$(DATADIR)/bloodline/bloodline.conf \
+	      $(DESTDIR)$(DATADIR)/bloodline/waybar/config.jsonc \
+	      $(DESTDIR)$(DATADIR)/bloodline/waybar/style.css \
 	      $(DESTDIR)$(SYSTEMD_USER_DIR)/bloodline.service \
 	      $(DESTDIR)$(SYSTEMD_USER_DIR)/bloodline-session.target \
 	      $(DESTDIR)$(MANDIR)/man1/bloodline.1 \

@@ -1094,12 +1094,18 @@ static void arrange_layer_surfaces_for_output(struct bloodline_backend *b, struc
     // First pass: exclusive-zone layer surfaces (Waybar, docks, panels)
     struct bloodline_layer_surface *ls;
     wl_list_for_each(ls, &b->layer_surfaces, link) {
+        if (!ls->layer_surface->initialized) {
+            continue;
+        }
         if (ls->layer_surface->output == wlr_out && ls->layer_surface->current.exclusive_zone > 0) {
             wlr_scene_layer_surface_v1_configure(ls->scene_layer, &full_area, &usable_area);
         }
     }
     // Second pass: non-exclusive overlays (Fuzzel, Rofi, Mako, Swaybg)
     wl_list_for_each(ls, &b->layer_surfaces, link) {
+        if (!ls->layer_surface->initialized) {
+            continue;
+        }
         if (ls->layer_surface->output == wlr_out && ls->layer_surface->current.exclusive_zone <= 0) {
             wlr_scene_layer_surface_v1_configure(ls->scene_layer, &full_area, &usable_area);
         }

@@ -1,0 +1,45 @@
+/* bloodline — Obsidian & Crimson Waybar theme */
+* {
+  border: none;
+  border-radius: 0;
+  font-family: "DejaVu Sans Mono", "JetBrains Mono", monospace;
+  font-size: 12px;
+  min-height: 0;
+}
+
+window#waybar {
+  background-color: #0d0c10;
+  color: #f2eef5;
+  border-bottom: 2px solid #ff4769;
+}
+
+#custom-bloodline-logo {
+  background-color: #ff4769;
+  color: #0d0c10;
+  font-weight: 700;
+  padding: 0 10px;
+}
+
+#custom-bloodline-workspaces {
+  color: #f2eef5;
+  padding: 0 10px;
+}
+
+#custom-bloodline-window {
+  color: #ff8292;
+  font-weight: 600;
+  padding: 0 12px;
+}
+
+#cpu,
+#memory,
+#clock {
+  color: #c8c0d0;
+  padding: 0 10px;
+  border-left: 1px solid #26222e;
+}
+
+#clock {
+  color: #f2eef5;
+  font-weight: 600;
+}

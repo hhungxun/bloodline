@@ -48,7 +48,7 @@ pub fn default_bar_buttons() -> Vec<bloodline.types.BarButton> {
 
 pub fn default_bar_config() -> bloodline.types.BarConfig {
     bloodline.types.BarConfig {
-        enabled: true,
+        enabled: false,
         height: 24,
         color: 0x141219FF,
         inactive_color: 0x0D0C10FF,

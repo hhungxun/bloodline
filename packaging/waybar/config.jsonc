@@ -1,0 +1,43 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 30,
+  "spacing": 6,
+  "modules-left": ["custom/bloodline-logo", "custom/bloodline-workspaces"],
+  "modules-center": ["custom/bloodline-window"],
+  "modules-right": ["cpu", "memory", "clock"],
+
+  "custom/bloodline-logo": {
+    "format": " b ",
+    "tooltip": false,
+    "on-click": "bloodline-welcome --non-interactive"
+  },
+
+  "custom/bloodline-workspaces": {
+    "exec": "sh -c 'j=$(blctl workspaces --json 2>/dev/null || echo \"{}\"); ws=$(echo \"$j\" | sed -n \"s/.*\\\"active_workspace\\\":\\([0-9]*\\).*/\\1/p\"); w=$(echo \"$j\" | sed -n \"s/.*\\\"total_windows\\\":\\([0-9]*\\).*/\\1/p\"); ws=${ws:-1}; w=${w:-0}; out=\"\"; for i in 1 2 3 4 5 6 7 8 9; do if [ \"$i\" = \"$ws\" ]; then out=\"$out [$i]\"; else out=\"$out $i\"; fi; done; printf \"%s  |  %s win\\n\" \"$out\" \"$w\"'",
+    "interval": 1,
+    "format": "{}",
+    "tooltip": false
+  },
+
+  "custom/bloodline-window": {
+    "exec": "sh -c 'j=$(blctl activewindow 2>/dev/null || echo \"{}\"); app=$(echo \"$j\" | sed -n \"s/.*\\\"app_id\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); mode=$(echo \"$j\" | sed -n \"s/.*\\\"mode\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); if [ -n \"$app\" ]; then printf \"%s [%s]\\n\" \"$app\" \"$mode\"; else printf \"bloodline\\n\"; fi'",
+    "interval": 1,
+    "format": "{}",
+    "tooltip": false
+  },
+
+  "cpu": {
+    "format": "CPU {usage}%",
+    "interval": 2
+  },
+
+  "memory": {
+    "format": "MEM {percentage}%",
+    "interval": 2
+  },
+
+  "clock": {
+    "format": "{:%a %b %d  %H:%M}"
+  }
+}

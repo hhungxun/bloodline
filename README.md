@@ -117,38 +117,17 @@ sudo make install
 | `Mod + LMB` / `Mod + RMB` drag | Move / resize window |
 | `Mod + Esc` or `Mod + Shift + E` | Quit `bloodline` |
 
-## Blood Top Bar (Hyprbars-Compatible)
+## Top Status Bar (Waybar over `wlr-layer-shell-v1`)
 
-`bloodline` includes a built-in, compositor-rendered top window bar inspired by Hyprland's `hyprbars` — fully customizable in `~/.config/bloodline/bloodline.conf`, live-configurable via `blctl keyword`, and cleanly disableable globally or per window:
+Just like Hyprland, `bloodline` implements **`wlr-layer-shell-v1`** with exclusive zones and ships a pre-themed **Obsidian & Crimson Waybar config** (`packaging/waybar/config.jsonc` + `packaging/waybar/style.css`, installed to `/usr/local/share/bloodline/waybar/`).
 
 ```ini
-bar_enabled = true                # Set false to disable globally (or run `blctl dispatch togglebar`)
-bar_height = 24                   # 0..=64 px
-bar_color = #141219               # Active bar background
-bar_inactive_color = #0d0c10      # Inactive bar background
-bar_accent_color = #ff4769        # Active crimson focus hairline
-bar_text_color = #f2eef5
-bar_text_inactive_color = #8a8294
-bar_text_size = 10
-bar_text_align = left             # left | center
-bar_padding = 10
-bar_button_padding = 6
-bar_buttons_alignment = right     # right | left
-bar_precedence_over_border = false
-bar_part_of_window = true
-bar_blur = false
-
-# Clickable buttons (up to 6): color, size, icon, action [, fgcolor]
-# Use `bar_buttons = none` to hide all buttons.
-bar_button = #ff4769, 12, x, close
-bar_button = #ffbd2e, 12, +, fullscreen
-bar_button = #27c93f, 12, -, togglefloating
-
-# Per-window disable rule (like hyprbars:no_bar):
-rule = title:Picture-in-Picture|float|pin|no_bar
+# ~/.config/bloodline/bloodline.conf
+# Launch Waybar automatically (comment out to disable the top bar):
+exec-once = waybar -c /usr/local/share/bloodline/waybar/config.jsonc -s /usr/local/share/bloodline/waybar/style.css
 ```
 
-`bloodline-bar` (the terminal status strip) also respects `bar_enabled = false` unless `--force` or `--offline` is passed.
+You can also enable optional Hyprbars-style per-window titlebars (`bar_enabled = true` or `blctl dispatch togglebar`, disabled by default) with customizable colors, height, clickable `bar_button` actions, and per-window `no_bar` rules.
 
 ---
 

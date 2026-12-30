@@ -138,17 +138,13 @@
         <dt>blctl reload</dt><dd>Queue a manual configuration reload.</dd>
       </dl>
     </section>
-    <section id="bloodbars">
-      <h2>Blood Top Bar (Hyprbars-compatible)</h2>
-      <p>Built-in compositor window bar with clickable buttons, live <code>blctl keyword</code> reload, per-window <code>no_bar</code> rules, and instant global disable (<code>bar_enabled = false</code> or <code>blctl dispatch togglebar</code>).</p>
+    <section id="waybar">
+      <h2>Top Status Bar (Waybar via wlr-layer-shell-v1)</h2>
+      <p>Just like Hyprland, <code>bloodline</code> uses <strong>Waybar</strong> over <code>wlr-layer-shell-v1</code> (with automatic exclusive-zone workarea reservation so tiled windows never overlap the bar). An Obsidian &amp; Crimson theme is installed to <code>/usr/local/share/bloodline/waybar/</code> and wired to <code>blctl</code>.</p>
       <dl class="rows">
-        <dt>bar_enabled</dt><dd><code>true</code> | <code>false</code> — enable or disable the top bar globally.</dd>
-        <dt>bar_height</dt><dd>Height in logical pixels (<code>0..=64</code>, default <code>24</code>).</dd>
-        <dt>bar_color / bar_inactive_color</dt><dd>Hex <code>#RRGGBB</code> or <code>#RRGGBBAA</code> active and inactive bar fills.</dd>
-        <dt>bar_accent_color</dt><dd>Focused window bottom hairline accent (default <code>#ff4769</code>).</dd>
-        <dt>bar_buttons_alignment</dt><dd><code>right</code> | <code>left</code> with <code>bar_padding</code> and <code>bar_button_padding</code>.</dd>
-        <dt>bar_button</dt><dd>Repeatable clickable button: <code>color, size, icon, action [, fgcolor]</code> (up to 6; <code>bar_buttons = none</code> clears).</dd>
-        <dt>rule = ...|no_bar</dt><dd>Disable the top bar for specific apps or titles (like <code>hyprbars:no_bar</code>).</dd>
+        <dt>Enable</dt><dd><code>exec-once = waybar -c /usr/local/share/bloodline/waybar/config.jsonc -s /usr/local/share/bloodline/waybar/style.css</code></dd>
+        <dt>Disable</dt><dd>Comment out the <code>exec-once = waybar ...</code> line in <code>bloodline.conf</code> (or run <code>pkill waybar</code>).</dd>
+        <dt>Optional titlebars</dt><dd>Set <code>bar_enabled = true</code> (or <code>blctl dispatch togglebar</code>) for optional per-window titlebars with clickable <code>bar_button</code> actions and per-window <code>no_bar</code> rules.</dd>
       </dl>
     </section>
     <section id="benchmarks">
