@@ -65,6 +65,7 @@ pub extern service WaylandBackend {
     fn spawn_terminal() -> i32 = "bloodline_backend_spawn_terminal"
     fn spawn_launcher() -> i32 = "bloodline_backend_spawn_launcher"
     fn spawn_in_terminal(cmd: [u8]) -> i32 = "bloodline_backend_spawn_in_terminal"
+    fn set_env(key: [u8], val: [u8]) -> i32 = "bloodline_backend_setenv"
     fn destroy(backend: BackendHandle) = "bloodline_backend_destroy"
 
     fn ipc_poll_request(

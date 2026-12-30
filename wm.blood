@@ -5,6 +5,7 @@ namespace bloodline.wm
 pub struct WmState {
     pub output_area: bloodline.types.Rect
     pub active_workspace: u8
+    pub prev_workspace: u8
     pub monitors: Vec<bloodline.types.Monitor>
     pub active_monitor: u64
     pub focused: Option<u64>
@@ -13,12 +14,14 @@ pub struct WmState {
     pub layout_cfg: bloodline.types.LayoutConfig
     pub windows: Vec<bloodline.types.Window>
     pub rules: Vec<bloodline.types.WindowRule>
+    pub keybinds: Vec<bloodline.types.Keybind>
     pub active_submap: str
     pub cursor_x: i32
     pub cursor_y: i32
     pub drag: bloodline.types.DragState
     pub focus_follows_mouse: bool
     pub bar_enabled: bool
+    pub groups_locked: bool
 }
 
 pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
@@ -32,6 +35,7 @@ pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
     WmState {
         output_area,
         active_workspace: 1,
+        prev_workspace: 1,
         monitors: [move default_mon],
         active_monitor: 1,
         focused: .None,
@@ -40,12 +44,14 @@ pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
         layout_cfg: bloodline.types.LayoutConfig { kind: .MasterStack },
         windows: [],
         rules: bloodline.rules.default_rules(),
+        keybinds: [],
         active_submap: "",
         cursor_x: output_area.x + (output_area.width / 2).to_i32(),
         cursor_y: output_area.y + (output_area.height / 2).to_i32(),
         drag: .Idle,
         focus_follows_mouse: true,
-        bar_enabled: true,
+        bar_enabled: false,
+        groups_locked: false,
     }
 }
 
@@ -283,6 +289,85 @@ pub fn WmState.dispatch_cmd(mut s: WmState, action: bloodline.types.Action) -> b
             s.bar_enabled = !s.bar_enabled
             .None
         }
+        .CenterWindow => {
+            if s.focused is .Some(fid) {
+                for w in mut s.windows {
+                    if w.id == fid && w.mode is .Floating {
+                        let fw = w.floating_rect.width
+                        let fh = w.floating_rect.height
+                        let cx = if s.output_area.width > fw {
+                            s.output_area.x + ((s.output_area.width - fw) / 2).to_i32()
+                        } else { s.output_area.x }
+                        let cy = if s.output_area.height > fh {
+                            s.output_area.y + ((s.output_area.height - fh) / 2).to_i32()
+                        } else { s.output_area.y }
+                        w.floating_rect = bloodline.types.Rect.new(cx, cy, fw, fh)
+                    }
+                }
+            }
+            .None
+        }
+        .MoveFocusedToWorkspaceSilent(ws) => {
+            if ws >= 1 && ws <= 99 {
+                if s.focused is .Some(fid) {
+                    for w in mut s.windows {
+                        if w.id == fid {
+                            w.workspace = ws
+                        }
+                    }
+                    s.focused = s.first_on_workspace(s.active_workspace)
+                    s.relayout()
+                }
+            }
+            .None
+        }
+        .SwitchWorkspaceDelta(delta) => {
+            let cur = s.active_workspace.to_i32()
+            let next = cur + delta
+            let clamped: u8 = if next < 1 { 1 } else if next > 99 { 99 } else { next.to_u8() }
+            s.switch_workspace(clamped)
+            .None
+        }
+        .SwitchWorkspaceEmpty => {
+            for candidate in 1..100 {
+                let c = candidate.to_u8()
+                let used = for w in s.windows {
+                    if w.workspace == c { break true }
+                } else {
+                    false
+                }
+                if !used {
+                    s.switch_workspace(c)
+                    break
+                }
+            }
+            .None
+        }
+        .SwitchWorkspacePrevious => {
+            let target = s.prev_workspace
+            s.switch_workspace(target)
+            .None
+        }
+        .FocusUrgentOrLast => {
+            let urgent_id: Option<u64> = .None
+            for w in s.windows {
+                if w.urgent {
+                    urgent_id = .Some(w.id)
+                    break
+                }
+            }
+            if urgent_id is .Some(uid) {
+                s.focused = .Some(uid)
+            } else {
+                s.cycle_focus(false)
+            }
+            .None
+        }
+        .ToggleLockGroups => {
+            s.groups_locked = !s.groups_locked
+            .None
+        }
+        .SpawnCommand(cmd) => .SpawnCmd(cmd.clone())
         .PromoteMaster => {
             s.promote_focused_to_master()
             .None
@@ -1004,6 +1089,9 @@ priv fn WmState.change_group_active(mut s: WmState, forward: bool) {
 }
 
 priv fn WmState.switch_workspace(mut s: WmState, ws: u8) {
+    if ws != s.active_workspace {
+        s.prev_workspace = s.active_workspace
+    }
     for m in s.monitors {
         if m.active_workspace == ws && m.id != s.active_monitor {
             s.active_monitor = m.id

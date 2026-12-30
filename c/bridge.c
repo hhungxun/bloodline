@@ -26,10 +26,16 @@
 #include <wlr/backend.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
+#include <wlr/types/wlr_alpha_modifier_v1.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_cursor_shape_v1.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_export_dmabuf_v1.h>
+#include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
+#include <wlr/types/wlr_ext_image_capture_source_v1.h>
+#include <wlr/types/wlr_ext_image_copy_capture_v1.h>
+#include <wlr/types/wlr_foreign_toplevel_management_v1.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_gamma_control_v1.h>
 #include <wlr/types/wlr_idle_inhibit_v1.h>
@@ -39,11 +45,19 @@
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_output_management_v1.h>
 #include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_pointer_constraints_v1.h>
+#include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_session_lock_v1.h>
+#include <wlr/types/wlr_single_pixel_buffer_v1.h>
+#include <wlr/types/wlr_xdg_foreign_registry.h>
+#include <wlr/types/wlr_xdg_foreign_v2.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_tearing_control_v1.h>
 #include <wlr/types/wlr_viewporter.h>
@@ -1348,16 +1362,32 @@ bloodline_backend_t *bloodline_backend_create(void) {
         return NULL;
     }
 
-    // Core Wayland & desktop protocols
+    // Core Wayland & desktop protocols (Hyprland protocol parity)
     wlr_compositor_create(b->display, 5, b->renderer);
     wlr_subcompositor_create(b->display);
     wlr_data_device_manager_create(b->display);
     wlr_primary_selection_v1_device_manager_create(b->display);
     wlr_viewporter_create(b->display);
+    wlr_single_pixel_buffer_manager_v1_create(b->display);
+    wlr_alpha_modifier_v1_create(b->display);
     wlr_fractional_scale_manager_v1_create(b->display, 1);
     wlr_tearing_control_manager_v1_create(b->display, 1);
     wlr_gamma_control_manager_v1_create(b->display);
     wlr_relative_pointer_manager_v1_create(b->display);
+    wlr_pointer_constraints_v1_create(b->display);
+    wlr_presentation_create(b->display, b->wlr_backend, 2);
+    wlr_screencopy_manager_v1_create(b->display);
+    wlr_export_dmabuf_manager_v1_create(b->display);
+    wlr_ext_image_copy_capture_manager_v1_create(b->display, 1);
+    wlr_ext_output_image_capture_source_manager_v1_create(b->display, 1);
+    wlr_foreign_toplevel_manager_v1_create(b->display);
+    wlr_ext_foreign_toplevel_list_v1_create(b->display, 1);
+    wlr_output_manager_v1_create(b->display);
+    wlr_session_lock_manager_v1_create(b->display);
+    struct wlr_xdg_foreign_registry *foreign_reg = wlr_xdg_foreign_registry_create(b->display);
+    if (foreign_reg) {
+        wlr_xdg_foreign_v2_create(b->display, foreign_reg);
+    }
     wlr_idle_inhibit_v1_create(b->display);
     b->idle_notifier = wlr_idle_notifier_v1_create(b->display);
 
@@ -1968,6 +1998,26 @@ int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t cmd_len) 
         _exit(127);
     }
     return pid > 0 ? 0 : -1;
+}
+
+int32_t bloodline_backend_setenv(
+    const uint8_t *key,
+    size_t key_len,
+    const uint8_t *val,
+    size_t val_len
+) {
+    if (!key || key_len == 0 || key_len >= 128 || val_len >= 512) {
+        return -1;
+    }
+    char kbuf[128];
+    char vbuf[512];
+    memcpy(kbuf, key, key_len);
+    kbuf[key_len] = '\0';
+    if (val && val_len > 0) {
+        memcpy(vbuf, val, val_len);
+    }
+    vbuf[val_len] = '\0';
+    return setenv(kbuf, vbuf, 1);
 }
 
 void bloodline_backend_destroy(bloodline_backend_t *backend) {

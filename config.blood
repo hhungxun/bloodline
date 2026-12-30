@@ -16,8 +16,17 @@ pub struct BloodlineConfig {
     pub animation_duration_ms: u64
     pub pulse_duration_ms: u64
     pub bar: bloodline.types.BarConfig
+    pub binds: Vec<bloodline.types.Keybind>
+    pub envs: Vec<bloodline.types.EnvVar>
+    pub monitors: Vec<bloodline.types.MonitorRule>
+    pub kb_layout: str
+    pub kb_repeat_rate: u32
+    pub kb_repeat_delay: u32
+    pub natural_scroll: bool
+    pub tap_to_click: bool
     pub rules: Vec<bloodline.types.WindowRule>
     pub exec_once: Vec<str>
+    pub exec_reload: Vec<str>
 }
 
 pub fn default_bar_buttons() -> Vec<bloodline.types.BarButton> {
@@ -75,6 +84,7 @@ pub fn BloodlineConfig.defaults() -> BloodlineConfig {
             master_count: 1,
             outer_gap: 8,
             inner_gap: 8,
+            smart_gaps: false,
         },
         focus_follows_mouse: true,
         reduced_motion: false,
@@ -88,8 +98,17 @@ pub fn BloodlineConfig.defaults() -> BloodlineConfig {
         animation_duration_ms: 160,
         pulse_duration_ms: 140,
         bar: default_bar_config(),
+        binds: [],
+        envs: [],
+        monitors: [],
+        kb_layout: "us",
+        kb_repeat_rate: 25,
+        kb_repeat_delay: 600,
+        natural_scroll: false,
+        tap_to_click: true,
         rules: bloodline.rules.default_rules(),
         exec_once: [],
+        exec_reload: [],
     }
 }
 
@@ -364,6 +383,58 @@ pub fn parse(text: str) -> ParseResult {
                 }
                 .None => errors.push("line ${line_no}: invalid bar_button syntax (expected: color, size, icon, action [, fgcolor])")
             }
+        } else if key == "smart_gaps" || key == "no_gaps_when_only" {
+            match parse_bool(val) {
+                .Some(b) => cfg.layout.smart_gaps = b
+                .None => errors.push("line ${line_no}: expected true/false for ${key}")
+            }
+        } else if key == "kb_layout" {
+            if !val.is_empty() { cfg.kb_layout = val.clone() }
+        } else if key == "kb_repeat_rate" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v >= 1 && v <= 200 { cfg.kb_repeat_rate = v }
+                    else { errors.push("line ${line_no}: kb_repeat_rate must be in 1..=200") }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for kb_repeat_rate")
+            }
+        } else if key == "kb_repeat_delay" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v >= 50 && v <= 5000 { cfg.kb_repeat_delay = v }
+                    else { errors.push("line ${line_no}: kb_repeat_delay must be in 50..=5000") }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for kb_repeat_delay")
+            }
+        } else if key == "natural_scroll" {
+            match parse_bool(val) {
+                .Some(b) => cfg.natural_scroll = b
+                .None => errors.push("line ${line_no}: expected true/false for natural_scroll")
+            }
+        } else if key == "tap_to_click" {
+            match parse_bool(val) {
+                .Some(b) => cfg.tap_to_click = b
+                .None => errors.push("line ${line_no}: expected true/false for tap_to_click")
+            }
+        } else if key == "bind" {
+            match parse_bind(val) {
+                .Some(kb) => cfg.binds.push(move kb)
+                .None => errors.push("line ${line_no}: invalid bind syntax (expected: MOD, KEY, dispatcher [, arg])")
+            }
+        } else if key == "env" {
+            match parse_env(val) {
+                .Some(ev) => cfg.envs.push(move ev)
+                .None => errors.push("line ${line_no}: invalid env syntax (expected: KEY, VALUE)")
+            }
+        } else if key == "monitor" {
+            match parse_monitor_rule(val) {
+                .Some(mr) => cfg.monitors.push(move mr)
+                .None => errors.push("line ${line_no}: invalid monitor syntax (expected: name, mode, pos, scale)")
+            }
+        } else if key == "exec" {
+            if !val.is_empty() {
+                cfg.exec_reload.push(val.clone())
+            }
         } else if key == "exec-once" {
             if !val.is_empty() {
                 cfg.exec_once.push(val.clone())
@@ -408,9 +479,20 @@ pub fn apply_to_state(cfg: BloodlineConfig, mut wm: bloodline.wm.WmState) {
             center: r.center,
             pin: r.pin,
             no_bar: r.no_bar,
+            no_border: r.no_border,
         })
     }
     wm.rules = next_rules
+    let next_binds: Vec<bloodline.types.Keybind> = []
+    for b in cfg.binds {
+        next_binds.push(bloodline.types.Keybind {
+            mods: b.mods.clone(),
+            key: b.key.clone(),
+            dispatcher: b.dispatcher.clone(),
+            arg: b.arg.clone(),
+        })
+    }
+    wm.keybinds = next_binds
     wm.relayout()
 }
 
@@ -475,6 +557,51 @@ priv fn parse_u32(s: str) -> Option<u32> {
     .Some(acc)
 }
 
+/// Parse `bind = MOD, KEY, dispatcher [, arg]` (Hyprland syntax).
+priv fn parse_bind(val: str) -> Option<bloodline.types.Keybind> {
+    let parts: Vec<str> = []
+    for seg in val.split(",") {
+        parts.push(seg.trim().clone())
+    }
+    if parts.len() < 3 {
+        return .None
+    }
+    let key = parts[1].clone()
+    let dispatcher = parts[2].clone()
+    if key.is_empty() || dispatcher.is_empty() {
+        return .None
+    }
+    let arg = if parts.len() >= 4 { parts[3].clone() } else { "" }
+    .Some(bloodline.types.Keybind { mods: parts[0].clone(), key, dispatcher, arg })
+}
+
+/// Parse `env = KEY, VALUE` (Hyprland syntax).
+priv fn parse_env(val: str) -> Option<bloodline.types.EnvVar> {
+    let comma_opt: Option<u64> = try { .Some(val.find(",")?) } catch { std.NotFound { .. } => .None }
+    let .Some(idx) = comma_opt else { return .None }
+    let k = val[0..idx].trim()
+    let v = val[(idx + 1)..val.len()].trim()
+    if k.is_empty() { return .None }
+    .Some(bloodline.types.EnvVar { key: k.clone(), value: v.clone() })
+}
+
+/// Parse `monitor = name, mode, position, scale` (Hyprland syntax).
+priv fn parse_monitor_rule(val: str) -> Option<bloodline.types.MonitorRule> {
+    let parts: Vec<str> = []
+    for seg in val.split(",") {
+        parts.push(seg.trim().clone())
+    }
+    if parts.len() < 4 {
+        return .None
+    }
+    .Some(bloodline.types.MonitorRule {
+        name: parts[0].clone(),
+        mode: parts[1].clone(),
+        position: parts[2].clone(),
+        scale: parts[3].clone(),
+    })
+}
+
 /// Parse `bar_button = color, size, icon, action [, fgcolor]` (Hyprbars-compatible).
 priv fn parse_bar_button(val: str) -> Option<bloodline.types.BarButton> {
     let parts: Vec<str> = []
@@ -517,6 +644,7 @@ priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
         center: false,
         pin: false,
         no_bar: false,
+        no_border: false,
     }
     let has_matcher = false
     for part in val.split("|") {
@@ -539,6 +667,17 @@ priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
             rule.pin = true
         } else if p == "no_bar" || p == "nobar" {
             rule.no_bar = true
+        } else if p == "noborder" || p == "no_border" {
+            rule.no_border = true
+        } else if p.starts_with("size:") {
+            let dims = p[5..p.len()]
+            let x_opt: Option<u64> = try { .Some(dims.find("x")?) } catch { std.NotFound { .. } => .None }
+            if x_opt is .Some(xi) {
+                if parse_u32(dims[0..xi]) is .Some(rw) && parse_u32(dims[(xi + 1)..dims.len()]) is .Some(rh) {
+                    rule.float_width = rw
+                    rule.float_height = rh
+                }
+            }
         } else if p.starts_with("ws:") {
             if parse_u32(p[3..p.len()]) is .Some(ws) {
                 if ws <= 99 {

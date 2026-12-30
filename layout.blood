@@ -7,7 +7,8 @@ pub fn compute(area: bloodline.types.Rect, count: u64, cfg: bloodline.types.Layo
         return out
     }
 
-    let inner = inset_rect(area, cfg.outer_gap)
+    let effective_outer: u32 = if cfg.smart_gaps && count == 1 { 0 } else { cfg.outer_gap }
+    let inner = inset_rect(area, effective_outer)
     if inner.is_empty() {
         return out
     }

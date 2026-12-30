@@ -158,15 +158,19 @@
       </dl>
     </section>
     <section id="protocols">
-      <h2>Wayland protocols</h2>
+      <h2>Wayland protocols (Hyprland parity)</h2>
       <dl class="rows">
-        <dt>xdg-shell</dt><dd>Display application windows and pop-ups.</dd>
-        <dt>wlr-layer-shell-v1</dt><dd>Place panels and launchers on desktop layers. Exclusive zones reserve room for bars.</dd>
-        <dt>cursor-shape-v1</dt><dd>Let clients request a named pointer shape.</dd>
-        <dt>xdg-output</dt><dd>Describe output names, positions, and logical dimensions.</dd>
-        <dt>xdg-activation</dt><dd>Use activation tokens for requests to focus a surface.</dd>
-        <dt>gamma-control</dt><dd>Allow a client to adjust the gamma tables of an output.</dd>
-        <dt>fractional-scale</dt><dd>Communicate preferred non-integer scales to clients. The viewporter protocol maps their buffers to the surface.</dd>
+        <dt>xdg-shell &amp; xdg-decoration-v1</dt><dd>Application windows, pop-ups, and server-side decorations.</dd>
+        <dt>wlr-layer-shell-v1</dt><dd>Waybar, docks, and launchers with automatic exclusive-zone workarea reservation.</dd>
+        <dt>wlr-screencopy-v1 &amp; ext-image-copy-capture-v1</dt><dd>Native <code>grim</code> screenshots and modern Wayland capture.</dd>
+        <dt>wlr-export-dmabuf-v1</dt><dd>Zero-copy OBS, <code>wf-recorder</code>, and <code>xdg-desktop-portal-wlr</code> screen sharing.</dd>
+        <dt>wlr-foreign-toplevel-management-v1 &amp; ext-foreign-toplevel-list-v1</dt><dd>Taskbars, docks, and window switchers.</dd>
+        <dt>wlr-output-management-v1 &amp; xdg-output-v1</dt><dd><code>wlr-randr</code>, <code>kanshi</code>, and logical output geometry.</dd>
+        <dt>wlr-session-lock-v1</dt><dd>Native <code>swaylock</code> / <code>hyprlock</code> screen locking.</dd>
+        <dt>pointer-constraints-v1 &amp; relative-pointer-v1</dt><dd>FPS games and pointer lock/confinement.</dd>
+        <dt>presentation-time &amp; tearing-control-v1</dt><dd>Tear-free frame pacing and optional VRR/gaming tearing.</dd>
+        <dt>fractional-scale-v1, viewporter, alpha-modifier-v1, single-pixel-buffer-v1</dt><dd>Crisp HiDPI scaling and modern GTK4/Qt6 surfaces.</dd>
+        <dt>cursor-shape-v1, xdg-activation-v1, xdg-foreign-v2, gamma-control-v1, idle-inhibit/notify-v1</dt><dd>Full Linux desktop integration, Flatpak portals, night-light, and idle daemons.</dd>
       </dl>
     </section>
     <footer><a href="https://github.com/hhungxun/bloodline/blob/main/LICENSE">MIT License ↗</a><a href="#top">Back to top ↑</a></footer>

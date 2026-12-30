@@ -92,6 +92,7 @@ int32_t bloodline_backend_spawn_cmd(const uint8_t *cmd, size_t len);
 int32_t bloodline_backend_spawn_terminal(void);
 int32_t bloodline_backend_spawn_launcher(void);
 int32_t bloodline_backend_spawn_in_terminal(const uint8_t *cmd, size_t len);
+int32_t bloodline_backend_setenv(const uint8_t *key, size_t key_len, const uint8_t *val, size_t val_len);
 void bloodline_backend_destroy(bloodline_backend_t *backend);
 
 // Unix domain socket IPC (server side inside compositor + client side for blctl/bar)

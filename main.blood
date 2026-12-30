@@ -110,11 +110,17 @@ priv fn load_config_into(
             parsed.config.focus_tab,
         )
         sync_bar_to_backend(backend, parsed.config.bar)
+        for ev in parsed.config.envs {
+            let _ = bloodline.ffi.WaylandBackend.set_env(ev.key, ev.value)
+        }
         bloodline.config.apply_to_state(parsed.config, mut wm)
         if run_exec_once {
             for cmd in parsed.config.exec_once {
                 let _ = bloodline.ffi.WaylandBackend.spawn_cmd(cmd)
             }
+        }
+        for cmd in parsed.config.exec_reload {
+            let _ = bloodline.ffi.WaylandBackend.spawn_cmd(cmd)
         }
         std.sys.Stdio.eprintln("bloodline: loaded config from ${cfg_path}")
         .Some(text)
@@ -279,6 +285,9 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 .SpawnTutorial => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
                 }
+                .SpawnCmd(cmd_str) => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_cmd(cmd_str)
+                }
                 .ReloadConfig => {
                     if load_config_into(backend, mut wm, mut animator, false) is .Some(t) {
                         last_cfg_text = t
@@ -329,6 +338,9 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 }
                 .SpawnTutorial => {
                     let _ = bloodline.ffi.WaylandBackend.spawn_in_terminal("bloodline-welcome")
+                }
+                .SpawnCmd(cmd_str) => {
+                    let _ = bloodline.ffi.WaylandBackend.spawn_cmd(cmd_str)
                 }
                 .ReloadConfig => {
                     if load_config_into(backend, mut wm, mut animator, false) is .Some(t) {

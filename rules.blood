@@ -97,6 +97,9 @@ pub fn apply_all(
             if r.no_bar {
                 win.no_bar = true
             }
+            if r.no_border {
+                win.no_border = true
+            }
         }
     }
 }

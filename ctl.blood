@@ -62,5 +62,5 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
 }
 
 priv fn usage() -> str {
-    "blctl — bloodline compositor control CLI\n\nUsage:\n  blctl ping\n  blctl activewindow [--json]\n  blctl windows [--json]\n  blctl workspaces [--json]\n  blctl monitors [--json]\n  blctl trace [--json]\n  blctl dispatch <action>\n  blctl keyword <key> <value>\n  blctl reload\n  blctl config check [path]\n  blctl replay-demo\n"
+    "blctl — bloodline compositor control CLI\n\nUsage:\n  blctl ping\n  blctl version\n  blctl activewindow [--json]\n  blctl activeworkspace [--json]\n  blctl windows|clients [--json]\n  blctl workspaces [--json]\n  blctl monitors [--json]\n  blctl binds\n  blctl submap\n  blctl trace [--json]\n  blctl dispatch <action>\n  blctl keyword <key> <value>\n  blctl --batch \"<cmd1>; <cmd2>\"\n  blctl reload\n  blctl config check [path]\n  blctl replay-demo\n"
 }

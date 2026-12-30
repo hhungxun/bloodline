@@ -10,15 +10,63 @@ pub struct IpcOutcome {
     pub mutated: bool
 }
 
-/// Handle a single line command from `blctl` or `bloodline-bar`.
+/// Handle a single line command (or `--batch "cmd1; cmd2"`) from `blctl` or `bloodline-bar`.
 pub fn handle_request(
     raw: str,
     mut wm: bloodline.wm.WmState,
     mut trace: bloodline.trace.TraceLog,
 ) -> IpcOutcome {
     let req = raw.trim()
+    if req.starts_with("--batch ") {
+        let batch = req[8..req.len()].trim()
+        let combined_reply = ""
+        let last_cmd = bloodline.types.WmCommand.None
+        let any_reload = false
+        let last_kw: Option<str> = .None
+        let any_mutated = false
+        for part in batch.split(";") {
+            let sub = part.trim()
+            if sub.is_empty() { continue }
+            let sub_out = handle_single(sub, mut wm, mut trace)
+            combined_reply.push(sub_out.reply)
+            if sub_out.reload_requested { any_reload = true }
+            if sub_out.keyword_line is .Some(kl) { last_kw = .Some(kl) }
+            if sub_out.mutated { any_mutated = true }
+            if !(sub_out.cmd is .None) { last_cmd = sub_out.cmd }
+        }
+        return IpcOutcome {
+            reply: combined_reply,
+            cmd: last_cmd,
+            reload_requested: any_reload,
+            keyword_line: last_kw,
+            mutated: any_mutated,
+        }
+    }
+    handle_single(req, mut wm, mut trace)
+}
+
+priv fn handle_single(
+    req: str,
+    mut wm: bloodline.wm.WmState,
+    mut trace: bloodline.trace.TraceLog,
+) -> IpcOutcome {
     if req == "ping" {
         return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
+    }
+    if req == "version" {
+        return IpcOutcome { reply: "bloodline 1.0.0-rc.1 (wlroots 0.20, Blood)\n", cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
+    }
+    if req == "submap" {
+        let sm = if wm.active_submap.is_empty() { "default" } else { wm.active_submap.clone() }
+        return IpcOutcome { reply: "${sm}\n", cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
+    }
+    if req == "binds" {
+        let out = ""
+        for b in wm.keybinds {
+            out.push("${b.mods} + ${b.key} -> ${b.dispatcher} ${b.arg}\n")
+        }
+        if out.is_empty() { out = "default keybinds active (configure custom binds with `bind = MOD, KEY, dispatcher, arg`)\n" }
+        return IpcOutcome { reply: out, cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "reload" {
         return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true, keyword_line: .None, mutated: true }
@@ -26,10 +74,13 @@ pub fn handle_request(
     if req == "activewindow" || req == "activewindow --json" {
         return IpcOutcome { reply: format_active_window_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
-    if req == "windows" {
+    if req == "activeworkspace" || req == "activeworkspace --json" {
+        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
+    }
+    if req == "windows" || req == "clients" {
         return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
-    if req == "windows --json" {
+    if req == "windows --json" || req == "clients --json" {
         return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "monitors" || req == "monitors --json" {
@@ -114,8 +165,9 @@ pub fn handle_request(
 }
 
 pub fn parse_dispatch(spec: str) -> Option<bloodline.types.Action> {
-    if spec == "focus next" { return .Some(.FocusNext) }
-    if spec == "focus prev" { return .Some(.FocusPrev) }
+    if spec == "focus next" || spec == "cyclenext" { return .Some(.FocusNext) }
+    if spec == "focus prev" || spec == "cyclenext prev" { return .Some(.FocusPrev) }
+    if spec == "focusurgentorlast" { return .Some(.FocusUrgentOrLast) }
     if spec == "focus left" { return .Some(.FocusDir(.Left)) }
     if spec == "focus right" { return .Some(.FocusDir(.Right)) }
     if spec == "focus up" { return .Some(.FocusDir(.Up)) }
@@ -128,6 +180,8 @@ pub fn parse_dispatch(spec: str) -> Option<bloodline.types.Action> {
     if spec == "fullscreen" { return .Some(.ToggleFullscreen) }
     if spec == "pin" { return .Some(.TogglePin) }
     if spec == "togglebar" { return .Some(.ToggleBar) }
+    if spec == "centerwindow" { return .Some(.CenterWindow) }
+    if spec == "lockgroups" { return .Some(.ToggleLockGroups) }
     if spec == "promotemaster" { return .Some(.PromoteMaster) }
     if spec == "growmaster" { return .Some(.GrowMaster) }
     if spec == "shrinkmaster" { return .Some(.ShrinkMaster) }
@@ -140,12 +194,28 @@ pub fn parse_dispatch(spec: str) -> Option<bloodline.types.Action> {
     if spec == "togglegroup" { return .Some(.ToggleGroup) }
     if spec == "changegroup" { return .Some(.ChangeGroupActive(true)) }
     if spec == "focusmonitor" { return .Some(.FocusMonitorNext) }
-    if spec == "close" { return .Some(.CloseFocused) }
+    if spec == "close" || spec == "killactive" { return .Some(.CloseFocused) }
     if spec == "terminal" { return .Some(.SpawnTerminal) }
     if spec == "exit" { return .Some(.Quit) }
+    if spec.starts_with("exec ") {
+        let cmd = spec[5..spec.len()].trim()
+        if !cmd.is_empty() {
+            return .Some(.SpawnCommand(cmd.clone()))
+        }
+    }
     if spec.starts_with("workspace ") {
-        if parse_ws(spec[10..spec.len()].trim()) is .Some(ws) {
+        let arg = spec[10..spec.len()].trim()
+        if arg == "+1" || arg == "e+1" || arg == "next" { return .Some(.SwitchWorkspaceDelta(1)) }
+        if arg == "-1" || arg == "e-1" || arg == "prev" { return .Some(.SwitchWorkspaceDelta(-1)) }
+        if arg == "empty" { return .Some(.SwitchWorkspaceEmpty) }
+        if arg == "previous" { return .Some(.SwitchWorkspacePrevious) }
+        if parse_ws(arg) is .Some(ws) {
             return .Some(.SwitchWorkspace(ws))
+        }
+    }
+    if spec.starts_with("movetoworkspacesilent ") {
+        if parse_ws(spec[22..spec.len()].trim()) is .Some(ws) {
+            return .Some(.MoveFocusedToWorkspaceSilent(ws))
         }
     }
     if spec.starts_with("movetoworkspace ") {

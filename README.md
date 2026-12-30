@@ -2,6 +2,10 @@
   <img src="assets/logo.svg" alt="bloodline mark — a crimson lowercase b built from three window tiles" width="72" height="72" />
 </p>
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="bloodline Wayland compositor with Gothic Obsidian &amp; Crimson Waybar on Fedora 45" width="100%" />
+</p>
+
 <h1 align="center">bloodline</h1>
 
 <p align="center">
@@ -128,6 +132,22 @@ exec-once = waybar -c /usr/local/share/bloodline/waybar/config.jsonc -s /usr/loc
 ```
 
 You can also enable optional Hyprbars-style per-window titlebars (`bar_enabled = true` or `blctl dispatch togglebar`, disabled by default) with customizable colors, height, clickable `bar_button` actions, and per-window `no_bar` rules.
+
+---
+
+## Hyprland Feature Parity
+
+| Category | Hyprland Feature | `bloodline` Status |
+|---|---|---|
+| **Layouts** | Dwindle BSP, Master–Stack, Monocle, Columns, `smart_gaps` (`no_gaps_when_only`), gaps in/out | Implemented (`layout.blood`, `wm.blood`) |
+| **Workspaces** | 1–99, `workspace +1/-1/empty/previous`, `movetoworkspacesilent`, Special scratchpad, multi-monitor | Implemented (`wm.blood`, `ipc.blood`) |
+| **Window Mgmt** | Directional focus/swap, float/tile/fullscreen, `centerwindow`, `pin`, tabbed groups + `lockgroups`, `killactive`, `focusurgentorlast`, Super+LMB/RMB drag | Implemented (`wm.blood`) |
+| **Top Bar** | Waybar over `wlr-layer-shell-v1` (with exclusive zones) + optional Hyprbars titlebars (`bar_enabled`) | Implemented (Gothic Obsidian & Crimson Waybar shipped) |
+| **Config** | Live auto-reload on save, `bind`, `env`, `exec-once`, `exec`, `monitor`, `kb_layout`/repeat/touchpad, `rule` (`float`, `center`, `pin`, `size:WxH`, `ws:N`, `no_bar`, `noborder`) | Implemented (`config.blood`, `main.blood`) |
+| **IPC (`blctl`)** | `dispatch`, `keyword`, `reload`, `activewindow`, `activeworkspace`, `clients`/`windows`, `monitors`, `binds`, `submap`, `version`, `--batch`, `--json`, plus `trace` | Implemented (`0.93 ms` raw socket IPC) |
+| **Animations** | Smooth window motion + focus Pulse, `animations_enabled`, `reduced_motion`, durations | Implemented (`anim.blood`) |
+| **Wayland Protocols** | `xdg-shell`, `wlr-layer-shell-v1`, `wlr-screencopy-v1`, `ext-image-copy-capture-v1`, `wlr-export-dmabuf-v1`, `wlr-foreign-toplevel-management-v1`, `wlr-output-management-v1`, `wlr-session-lock-v1`, `pointer-constraints-v1`, `presentation-time`, `fractional-scale-v1`, `tearing-control-v1`, `xdg-decoration-v1`, `xdg-activation-v1`, `xdg-foreign-v2`, `cursor-shape-v1`, `gamma-control-v1`, `idle-inhibit/notify-v1` | Implemented (`c/bridge.c`) |
+| **Unique to `bloodline`** | Window Decision Trace (`blctl trace`), offline deterministic replay (`blctl replay-demo`), property-verified Blood WM core, 353 KB binary | Built-in |
 
 ---
 

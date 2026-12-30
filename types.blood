@@ -75,13 +75,14 @@ pub enum DragState {
 }
 
 /// Side-effect command returned by `WmState` for the Wayland backend to execute.
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum WmCommand {
     None
     CloseWindow(u64)
     SpawnTerminal
     SpawnLauncher
     SpawnTutorial
+    SpawnCmd(str)
     ReloadConfig
     Quit
 }
@@ -148,6 +149,7 @@ pub struct Window {
     pub group_id: u64
     pub group_active: bool
     pub no_bar: bool = false
+    pub no_border: bool = false
 }
 
 /// Declarative Hyprland-style window rule evaluated when a window maps.
@@ -162,6 +164,32 @@ pub struct WindowRule {
     pub center: bool = false
     pub pin: bool = false
     pub no_bar: bool = false
+    pub no_border: bool = false
+}
+
+/// Hyprland-compatible custom keybind (`bind = MOD, KEY, dispatcher [, arg]`).
+@derive(Eq, Show)
+pub struct Keybind {
+    pub mods: str
+    pub key: str
+    pub dispatcher: str
+    pub arg: str
+}
+
+/// Environment variable exported by compositor config (`env = KEY, VALUE`).
+@derive(Eq, Show)
+pub struct EnvVar {
+    pub key: str
+    pub value: str
+}
+
+/// Monitor configuration (`monitor = name, WxH@Hz, XxY, scale`).
+@derive(Eq, Show)
+pub struct MonitorRule {
+    pub name: str
+    pub mode: str
+    pub position: str
+    pub scale: str
 }
 
 /// Desired placement emitted by the WM core for the Wayland compositor backend.
@@ -215,10 +243,11 @@ pub struct LayoutConfig {
     pub master_count: u32 = 1
     pub outer_gap: u32 = 8
     pub inner_gap: u32 = 8
+    pub smart_gaps: bool = false
 }
 
 /// Logical user/compositor actions dispatched to `WmState`.
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum Action {
     FocusNext
     FocusPrev
@@ -229,6 +258,14 @@ pub enum Action {
     ToggleFullscreen
     TogglePin
     ToggleBar
+    CenterWindow
+    MoveFocusedToWorkspaceSilent(u8)
+    SwitchWorkspaceDelta(i32)
+    SwitchWorkspaceEmpty
+    SwitchWorkspacePrevious
+    FocusUrgentOrLast
+    ToggleLockGroups
+    SpawnCommand(str)
     PromoteMaster
     GrowMaster
     ShrinkMaster

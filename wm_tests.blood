@@ -388,3 +388,37 @@ test "blood top bar config is Hyprbars-customizable and disableable" {
     assert !off.config.bar.enabled
     assert off.config.bar.buttons.is_empty()
 }
+
+test "hyprland feature parity: binds, env, monitor, smart_gaps, rules, batch IPC, and dispatchers" {
+    let raw = "smart_gaps = true\nkb_layout = us\nkb_repeat_rate = 35\nkb_repeat_delay = 300\nnatural_scroll = true\ntap_to_click = true\nenv = XCURSOR_SIZE, 24\nmonitor = DP-1, 2560x1440@144, 0x0, 1\nbind = SUPER, Q, killactive\nbind = SUPER, Return, exec, foot\nexec = pkill -USR2 waybar\nrule = app_id:pavucontrol|float|center|size:960x640|noborder\n"
+    let parsed = bloodline.config.parse(raw)
+    assert parsed.ok
+    assert parsed.config.layout.smart_gaps
+    assert parsed.config.kb_repeat_rate == 35
+    assert parsed.config.natural_scroll
+    assert parsed.config.envs.len() == 1
+    assert parsed.config.envs[0].key == "XCURSOR_SIZE"
+    assert parsed.config.monitors.len() == 1
+    assert parsed.config.binds.len() == 2
+    assert parsed.config.exec_reload.len() == 1
+
+    let area = bloodline.types.Rect.new(0, 0, 1280, 720)
+    let wm = WmState.new(area)
+    bloodline.config.apply_to_state(parsed.config, mut wm)
+    let _ = wm.add_window("foot", "foot", .Tiled)
+    // smart_gaps removes outer_gap for single tiled window
+    let ps = wm.placements()
+    assert ps[0].rect.x == 0
+    assert ps[0].rect.width == 1280
+
+    let trace = bloodline.trace.TraceLog.new(32)
+    let batch = bloodline.ipc.handle_request("--batch dispatch workspace +1; dispatch workspace empty; dispatch workspace previous; version; submap; binds; clients --json", mut wm, mut trace)
+    assert batch.reply.contains("bloodline 1.0.0-rc.1")
+    assert batch.reply.contains("default")
+    assert batch.reply.contains("SUPER + Q -> killactive")
+    assert batch.reply.contains("\"windows\":[")
+    assert wm.active_workspace == 1
+
+    let _ = bloodline.ipc.handle_request("dispatch lockgroups", mut wm, mut trace)
+    assert wm.groups_locked
+}
