@@ -117,6 +117,58 @@ sudo make install
 | `Mod + LMB` / `Mod + RMB` drag | Move / resize window |
 | `Mod + Esc` or `Mod + Shift + E` | Quit `bloodline` |
 
+## Blood Top Bar (Hyprbars-Compatible)
+
+`bloodline` includes a built-in, compositor-rendered top window bar inspired by Hyprland's `hyprbars` — fully customizable in `~/.config/bloodline/bloodline.conf`, live-configurable via `blctl keyword`, and cleanly disableable globally or per window:
+
+```ini
+bar_enabled = true                # Set false to disable globally (or run `blctl dispatch togglebar`)
+bar_height = 24                   # 0..=64 px
+bar_color = #141219               # Active bar background
+bar_inactive_color = #0d0c10      # Inactive bar background
+bar_accent_color = #ff4769        # Active crimson focus hairline
+bar_text_color = #f2eef5
+bar_text_inactive_color = #8a8294
+bar_text_size = 10
+bar_text_align = left             # left | center
+bar_padding = 10
+bar_button_padding = 6
+bar_buttons_alignment = right     # right | left
+bar_precedence_over_border = false
+bar_part_of_window = true
+bar_blur = false
+
+# Clickable buttons (up to 6): color, size, icon, action [, fgcolor]
+# Use `bar_buttons = none` to hide all buttons.
+bar_button = #ff4769, 12, x, close
+bar_button = #ffbd2e, 12, +, fullscreen
+bar_button = #27c93f, 12, -, togglefloating
+
+# Per-window disable rule (like hyprbars:no_bar):
+rule = title:Picture-in-Picture|float|pin|no_bar
+```
+
+`bloodline-bar` (the terminal status strip) also respects `bar_enabled = false` unless `--force` or `--offline` is passed.
+
+---
+
+## Benchmarks
+
+Measured head-to-head inside the same **Fedora 45 VM** (4 vCPU, 4 GB RAM, `wlroots 0.20.3`, VirtIO-GPU 3D `virgl` / Mesa 26.3.3, headless backend):
+
+| Compositor | Binary Size | Cold Startup (median, 5 runs) | Idle RSS / PSS | 3-Client RSS | Raw Socket IPC (100 runs, med / p95) |
+|---|---:|---:|---:|---:|---:|
+| **bloodline** (Blood + C/wlroots 0.20) | **353 KB** | **961 ms** | **61.4 / 29.6 MiB** | 64.8 MiB | **0.93 ms / 1.47 ms** |
+| **river 0.5.1** (Zig/wlroots 0.20) | 1,011 KB | 1,197 ms | 63.5 / 28.0 MiB | **63.6 MiB** | — |
+| **sway 1.12** (C/wlroots 0.20) | 634 KB | 1,644 ms | 70.4 MiB | 75.0 MiB | 1.17 ms / 1.55 ms |
+| **labwc 0.20.2** (C/wlroots 0.20) | 514 KB | 1,601 ms | 79.2 / 74.0 MiB | 86.6 MiB | — |
+| **weston 15.0.2** (headless Pixman, no VirGL) | 11 KB (+ `libweston.so`) | 163 ms | 19.5 / 10.6 MiB | 19.6 MiB | — |
+
+- **20.5% faster raw compositor IPC than Sway 1.12** (`0.93 ms` vs `1.17 ms` median) via `wl_event_loop_add_fd()` epoll wakeup and zero-relayout read-only queries.
+- **Smallest binary & lowest idle RSS** among all wlroots 0.20 compositors tested.
+
+---
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

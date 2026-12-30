@@ -110,10 +110,10 @@ else
 
   if [ "$SYSTEM_INSTALL" = "1" ]; then
     info "Installing system-wide to $PREFIX (sudo required)..."
-    sudo make PREFIX="$PREFIX" install
+    sudo make PREFIX="$PREFIX" BLOOD="$(command -v blood)" install
   else
     info "Installing user binaries & desktop files to $PREFIX..."
-    make PREFIX="$PREFIX" install
+    make PREFIX="$PREFIX" BLOOD="$(command -v blood)" install
   fi
 
   # Seed default config if not present

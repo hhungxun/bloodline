@@ -32,6 +32,7 @@ pub fn default_rules() -> Vec<bloodline.types.WindowRule> {
             float_height: 270,
             center: false,
             pin: true,
+            no_bar: true,
         },
     ]
 }
@@ -92,6 +93,9 @@ pub fn apply_all(
             }
             if r.pin {
                 win.pinned = true
+            }
+            if r.no_bar {
+                win.no_bar = true
             }
         }
     }

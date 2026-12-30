@@ -31,6 +31,25 @@ pub extern service WaylandBackend {
         window_id: u64,
         intensity_255: u32,
     ) = "bloodline_backend_set_pulse"
+    fn set_bar(
+        backend: BackendHandle,
+        enabled: bool,
+        height: u32,
+        active_rgba: u32,
+        inactive_rgba: u32,
+        accent_rgba: u32,
+        padding: u32,
+        button_padding: u32,
+        buttons_left: bool,
+        precedence_over_border: bool,
+    ) = "bloodline_backend_set_bar"
+    fn clear_bar_buttons(backend: BackendHandle) = "bloodline_backend_clear_bar_buttons"
+    fn add_bar_button(
+        backend: BackendHandle,
+        color_rgba: u32,
+        size: u32,
+        action: [u8],
+    ) = "bloodline_backend_add_bar_button"
     fn get_window_app_id(
         backend: BackendHandle,
         window_id: u64,

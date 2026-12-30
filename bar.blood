@@ -66,12 +66,47 @@ pub fn render_status_strip(active_ws: u8, submap: str, win_count: u64, trace_not
     out
 }
 
+priv fn load_bar_config() -> bloodline.types.BarConfig needs { std.sys.Fs, std.sys.Env } {
+    let cfg_path = match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(dir) => "${dir}/bloodline/bloodline.conf"
+        .None => match std.sys.Env.var("HOME") {
+            .Some(home) => "${home}/.config/bloodline/bloodline.conf"
+            .None => "bloodline.conf"
+        }
+    }
+    let text_opt: Option<str> = try {
+        .Some(std.sys.Fs.read_text(cfg_path)?)
+    } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+    }
+    match text_opt {
+        .Some(text) => {
+            let parsed = bloodline.config.parse(text)
+            if parsed.ok { parsed.config.bar } else { bloodline.config.default_bar_config() }
+        }
+        .None => bloodline.config.default_bar_config()
+    }
+}
+
 /// `bloodline-bar` — Blood-native Obsidian & Crimson status bar & trace strip.
+/// Respects `bar_enabled = false` in `bloodline.conf` unless `--force` or `--offline` is passed.
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let args = std.os.args()
-        if args.len() > 0 && args[0] == "--offline" {
+        let force = false
+        let offline = false
+        for a in args {
+            if a == "--force" { force = true }
+            if a == "--offline" { offline = true }
+        }
+        if offline {
             std.sys.Stdio.write_out(render_status_strip(1, "", 3, "bloodline"))?
+            return
+        }
+
+        let bar_cfg = load_bar_config()
+        if !bar_cfg.enabled && !force {
             return
         }
 

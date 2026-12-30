@@ -15,8 +15,56 @@ pub struct BloodlineConfig {
     pub animations_enabled: bool
     pub animation_duration_ms: u64
     pub pulse_duration_ms: u64
+    pub bar: bloodline.types.BarConfig
     pub rules: Vec<bloodline.types.WindowRule>
     pub exec_once: Vec<str>
+}
+
+pub fn default_bar_buttons() -> Vec<bloodline.types.BarButton> {
+    [
+        bloodline.types.BarButton {
+            color: 0xFF4769FF,
+            size: 12,
+            icon: "x",
+            action: "close",
+            fg_color: 0x0D0C10FF,
+        },
+        bloodline.types.BarButton {
+            color: 0xFFBD2EFF,
+            size: 12,
+            icon: "+",
+            action: "fullscreen",
+            fg_color: 0x0D0C10FF,
+        },
+        bloodline.types.BarButton {
+            color: 0x27C93FFF,
+            size: 12,
+            icon: "-",
+            action: "togglefloating",
+            fg_color: 0x0D0C10FF,
+        },
+    ]
+}
+
+pub fn default_bar_config() -> bloodline.types.BarConfig {
+    bloodline.types.BarConfig {
+        enabled: true,
+        height: 24,
+        color: 0x141219FF,
+        inactive_color: 0x0D0C10FF,
+        accent_color: 0xFF4769FF,
+        text_color: 0xF2EEF5FF,
+        text_inactive_color: 0x8A8294FF,
+        text_size: 10,
+        text_align: "left",
+        padding: 10,
+        button_padding: 6,
+        buttons_alignment: "right",
+        precedence_over_border: false,
+        part_of_window: true,
+        blur: false,
+        buttons: default_bar_buttons(),
+    }
 }
 
 pub fn BloodlineConfig.defaults() -> BloodlineConfig {
@@ -39,6 +87,7 @@ pub fn BloodlineConfig.defaults() -> BloodlineConfig {
         animations_enabled: true,
         animation_duration_ms: 160,
         pulse_duration_ms: 140,
+        bar: default_bar_config(),
         rules: bloodline.rules.default_rules(),
         exec_once: [],
     }
@@ -55,6 +104,7 @@ pub struct ParseResult {
 /// Parse `bloodline.conf` text into a typed `BloodlineConfig` with line-numbered diagnostics.
 pub fn parse(text: str) -> ParseResult {
     let cfg = BloodlineConfig.defaults()
+    let custom_bar_buttons = false
     let errors: Vec<str> = []
     let line_no: u64 = 0
 
@@ -190,6 +240,130 @@ pub fn parse(text: str) -> ParseResult {
                 }
                 .None => errors.push("line ${line_no}: invalid integer '${val}' for pulse_duration_ms")
             }
+        } else if key == "bar_enabled" {
+            match parse_bool(val) {
+                .Some(b) => cfg.bar.enabled = b
+                .None => errors.push("line ${line_no}: expected true/false for bar_enabled")
+            }
+        } else if key == "bar_height" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 64 {
+                        cfg.bar.height = v
+                    } else {
+                        errors.push("line ${line_no}: bar_height must be in 0..=64")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for bar_height")
+            }
+        } else if key == "bar_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.bar.color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for bar_color")
+            }
+        } else if key == "bar_inactive_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.bar.inactive_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for bar_inactive_color")
+            }
+        } else if key == "bar_accent_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.bar.accent_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for bar_accent_color")
+            }
+        } else if key == "bar_text_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.bar.text_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for bar_text_color")
+            }
+        } else if key == "bar_text_inactive_color" {
+            match parse_hex_rgba(val) {
+                .Some(c) => cfg.bar.text_inactive_color = c
+                .None => errors.push("line ${line_no}: expected #RRGGBB or #RRGGBBAA for bar_text_inactive_color")
+            }
+        } else if key == "bar_text_size" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v >= 6 && v <= 32 {
+                        cfg.bar.text_size = v
+                    } else {
+                        errors.push("line ${line_no}: bar_text_size must be in 6..=32")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for bar_text_size")
+            }
+        } else if key == "bar_text_align" {
+            if val == "left" || val == "center" {
+                cfg.bar.text_align = val.clone()
+            } else {
+                errors.push("line ${line_no}: bar_text_align must be 'left' or 'center'")
+            }
+        } else if key == "bar_padding" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 64 {
+                        cfg.bar.padding = v
+                    } else {
+                        errors.push("line ${line_no}: bar_padding must be <= 64")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for bar_padding")
+            }
+        } else if key == "bar_button_padding" {
+            match parse_u32(val) {
+                .Some(v) => {
+                    if v <= 32 {
+                        cfg.bar.button_padding = v
+                    } else {
+                        errors.push("line ${line_no}: bar_button_padding must be <= 32")
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid integer '${val}' for bar_button_padding")
+            }
+        } else if key == "bar_buttons_alignment" {
+            if val == "right" || val == "left" {
+                cfg.bar.buttons_alignment = val.clone()
+            } else {
+                errors.push("line ${line_no}: bar_buttons_alignment must be 'right' or 'left'")
+            }
+        } else if key == "bar_precedence_over_border" {
+            match parse_bool(val) {
+                .Some(b) => cfg.bar.precedence_over_border = b
+                .None => errors.push("line ${line_no}: expected true/false for bar_precedence_over_border")
+            }
+        } else if key == "bar_part_of_window" {
+            match parse_bool(val) {
+                .Some(b) => cfg.bar.part_of_window = b
+                .None => errors.push("line ${line_no}: expected true/false for bar_part_of_window")
+            }
+        } else if key == "bar_blur" {
+            match parse_bool(val) {
+                .Some(b) => cfg.bar.blur = b
+                .None => errors.push("line ${line_no}: expected true/false for bar_blur")
+            }
+        } else if key == "bar_buttons" {
+            if val == "none" || val == "clear" {
+                cfg.bar.buttons = []
+                custom_bar_buttons = true
+            } else if val == "default" {
+                cfg.bar.buttons = default_bar_buttons()
+                custom_bar_buttons = false
+            } else {
+                errors.push("line ${line_no}: bar_buttons must be 'none' or 'default'")
+            }
+        } else if key == "bar_button" || key == "bloodbars-button" {
+            match parse_bar_button(val) {
+                .Some(btn) => {
+                    if !custom_bar_buttons {
+                        cfg.bar.buttons = []
+                        custom_bar_buttons = true
+                    }
+                    if cfg.bar.buttons.len() < 6 {
+                        cfg.bar.buttons.push(move btn)
+                    }
+                }
+                .None => errors.push("line ${line_no}: invalid bar_button syntax (expected: color, size, icon, action [, fgcolor])")
+            }
         } else if key == "exec-once" {
             if !val.is_empty() {
                 cfg.exec_once.push(val.clone())
@@ -215,6 +389,7 @@ pub fn parse(text: str) -> ParseResult {
 pub fn apply_to_state(cfg: BloodlineConfig, mut wm: bloodline.wm.WmState) {
     wm.layout_cfg = cfg.layout
     wm.focus_follows_mouse = cfg.focus_follows_mouse
+    wm.bar_enabled = cfg.bar.enabled
     let next_rules: Vec<bloodline.types.WindowRule> = []
     for r in cfg.rules {
         next_rules.push(bloodline.types.WindowRule {
@@ -232,6 +407,7 @@ pub fn apply_to_state(cfg: BloodlineConfig, mut wm: bloodline.wm.WmState) {
             float_height: r.float_height,
             center: r.center,
             pin: r.pin,
+            no_bar: r.no_bar,
         })
     }
     wm.rules = next_rules
@@ -299,7 +475,37 @@ priv fn parse_u32(s: str) -> Option<u32> {
     .Some(acc)
 }
 
-/// Rule syntax: `app_id:<pat>|float|center|pin|ws:<n>` or `title:<pat>|...`
+/// Parse `bar_button = color, size, icon, action [, fgcolor]` (Hyprbars-compatible).
+priv fn parse_bar_button(val: str) -> Option<bloodline.types.BarButton> {
+    let parts: Vec<str> = []
+    for seg in val.split(",") {
+        parts.push(seg.trim().clone())
+    }
+    if parts.len() < 4 {
+        return .None
+    }
+    let .Some(color) = parse_hex_rgba(parts[0]) else { return .None }
+    let .Some(size) = parse_u32(parts[1]) else { return .None }
+    if size < 4 || size > 48 {
+        return .None
+    }
+    let icon = parts[2].clone()
+    let action = parts[3].clone()
+    if action.is_empty() {
+        return .None
+    }
+    let fg_color: u32 = if parts.len() >= 5 {
+        match parse_hex_rgba(parts[4]) {
+            .Some(c) => c
+            .None => return .None
+        }
+    } else {
+        0x0D0C10FF
+    }
+    .Some(bloodline.types.BarButton { color, size, icon, action, fg_color })
+}
+
+/// Rule syntax: `app_id:<pat>|float|center|pin|no_bar|ws:<n>` or `title:<pat>|...`
 priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
     let rule = bloodline.types.WindowRule {
         match_app_id: .None,
@@ -310,6 +516,7 @@ priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
         float_height: 0,
         center: false,
         pin: false,
+        no_bar: false,
     }
     let has_matcher = false
     for part in val.split("|") {
@@ -330,6 +537,8 @@ priv fn parse_rule(val: str) -> Option<bloodline.types.WindowRule> {
             rule.center = true
         } else if p == "pin" {
             rule.pin = true
+        } else if p == "no_bar" || p == "nobar" {
+            rule.no_bar = true
         } else if p.starts_with("ws:") {
             if parse_u32(p[3..p.len()]) is .Some(ws) {
                 if ws <= 99 {

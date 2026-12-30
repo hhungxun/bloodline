@@ -58,6 +58,28 @@ priv fn resolve_config_path() -> str needs { std.sys.Env } {
     }
 }
 
+priv fn sync_bar_to_backend(
+    backend: bloodline.ffi.BackendHandle,
+    bar: bloodline.types.BarConfig,
+) needs { bloodline.ffi.WaylandBackend } {
+    bloodline.ffi.WaylandBackend.set_bar(
+        backend,
+        bar.enabled,
+        bar.height,
+        bar.color,
+        bar.inactive_color,
+        bar.accent_color,
+        bar.padding,
+        bar.button_padding,
+        bar.buttons_alignment == "left",
+        bar.precedence_over_border,
+    )
+    bloodline.ffi.WaylandBackend.clear_bar_buttons(backend)
+    for btn in bar.buttons {
+        bloodline.ffi.WaylandBackend.add_bar_button(backend, btn.color, btn.size, btn.action)
+    }
+}
+
 priv fn load_config_into(
     backend: bloodline.ffi.BackendHandle,
     mut wm: bloodline.wm.WmState,
@@ -87,6 +109,7 @@ priv fn load_config_into(
             parsed.config.border_pulse_color,
             parsed.config.focus_tab,
         )
+        sync_bar_to_backend(backend, parsed.config.bar)
         bloodline.config.apply_to_state(parsed.config, mut wm)
         if run_exec_once {
             for cmd in parsed.config.exec_once {
@@ -146,6 +169,7 @@ priv fn apply_keyword_override(
             parsed.config.border_pulse_color,
             parsed.config.focus_tab,
         )
+        sync_bar_to_backend(backend, parsed.config.bar)
         bloodline.config.apply_to_state(parsed.config, mut wm)
     }
 }
@@ -190,6 +214,7 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
     let trace = bloodline.trace.TraceLog.new(256)
     let animator = bloodline.anim.Animator.new(false)
     let prev_focused: Option<u64> = .None
+    sync_bar_to_backend(backend, bloodline.config.default_bar_config())
     let last_cfg_text = match load_config_into(backend, mut wm, mut animator, true) {
         .Some(t) => t
         .None => ""
@@ -285,10 +310,12 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
             if outcome.keyword_line is .Some(kw_line) {
                 apply_keyword_override(backend, mut wm, mut animator, last_cfg_text, kw_line)
             }
-            let ipc_ms = std.perf.now_ns() / 1_000_000
-            sync_pulse_to_backend(backend, animator, wm.focused, ipc_ms)
-            let animated = animator.apply_to_placements(wm.placements(), ipc_ms)
-            let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
+            if outcome.mutated {
+                let ipc_ms = std.perf.now_ns() / 1_000_000
+                sync_pulse_to_backend(backend, animator, wm.focused, ipc_ms)
+                let animated = animator.apply_to_placements(wm.placements(), ipc_ms)
+                let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
+            }
             let _ = bloodline.ffi.WaylandBackend.ipc_reply(client_fd, outcome.reply)
             match outcome.cmd {
                 .CloseWindow(id) => {

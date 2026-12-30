@@ -18,6 +18,7 @@ pub struct WmState {
     pub cursor_y: i32
     pub drag: bloodline.types.DragState
     pub focus_follows_mouse: bool
+    pub bar_enabled: bool
 }
 
 pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
@@ -44,6 +45,7 @@ pub fn WmState.new(output_area: bloodline.types.Rect) -> WmState {
         cursor_y: output_area.y + (output_area.height / 2).to_i32(),
         drag: .Idle,
         focus_follows_mouse: true,
+        bar_enabled: true,
     }
 }
 
@@ -275,6 +277,10 @@ pub fn WmState.dispatch_cmd(mut s: WmState, action: bloodline.types.Action) -> b
         }
         .TogglePin => {
             s.toggle_pin()
+            .None
+        }
+        .ToggleBar => {
+            s.bar_enabled = !s.bar_enabled
             .None
         }
         .PromoteMaster => {
@@ -554,6 +560,7 @@ pub fn WmState.placements(s: WmState) -> Vec<bloodline.types.Placement> {
                     rect: w.tiled_rect,
                     layer: 0,
                     focused: s.is_focused(w.id),
+                    no_bar: w.no_bar || !s.bar_enabled,
                 })
             }
         }
@@ -572,6 +579,7 @@ pub fn WmState.placements(s: WmState) -> Vec<bloodline.types.Placement> {
                     rect: w.floating_rect,
                     layer: 1,
                     focused: s.is_focused(w.id),
+                    no_bar: w.no_bar || !s.bar_enabled,
                 })
             }
         }
@@ -584,6 +592,7 @@ pub fn WmState.placements(s: WmState) -> Vec<bloodline.types.Placement> {
                     rect: m.area,
                     layer: 2,
                     focused: s.is_focused(w.id),
+                    no_bar: true,
                 })
             }
         }

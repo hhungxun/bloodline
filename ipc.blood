@@ -7,6 +7,7 @@ pub struct IpcOutcome {
     pub cmd: bloodline.types.WmCommand
     pub reload_requested: bool
     pub keyword_line: Option<str>
+    pub mutated: bool
 }
 
 /// Handle a single line command from `blctl` or `bloodline-bar`.
@@ -17,37 +18,37 @@ pub fn handle_request(
 ) -> IpcOutcome {
     let req = raw.trim()
     if req == "ping" {
-        return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "reload" {
-        return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true, keyword_line: .None }
+        return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true, keyword_line: .None, mutated: true }
     }
     if req == "activewindow" || req == "activewindow --json" {
-        return IpcOutcome { reply: format_active_window_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: format_active_window_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "windows" {
-        return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "windows --json" {
-        return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "monitors" || req == "monitors --json" {
-        return IpcOutcome { reply: format_monitors_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: format_monitors_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "workspaces" || req == "workspaces --json" {
-        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "trace" {
-        return IpcOutcome { reply: trace.format_inspector(16), cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: trace.format_inspector(16), cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "trace clear" {
         trace.clear()
-        return IpcOutcome { reply: "ok: trace cleared\n", cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: "ok: trace cleared\n", cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req == "trace --json" {
         let j = trace.to_json()
         j.push("\n")
-        return IpcOutcome { reply: j, cmd: .None, reload_requested: false, keyword_line: .None }
+        return IpcOutcome { reply: j, cmd: .None, reload_requested: false, keyword_line: .None, mutated: false }
     }
     if req.starts_with("keyword ") {
         let rest = req[8..req.len()].trim()
@@ -58,6 +59,7 @@ pub fn handle_request(
                 cmd: .None,
                 reload_requested: false,
                 keyword_line: .None,
+                mutated: false,
             }
         }
         let k = rest[0..sp].trim()
@@ -71,6 +73,7 @@ pub fn handle_request(
                 cmd: .None,
                 reload_requested: false,
                 keyword_line: .None,
+                mutated: false,
             }
         }
         trace.record("ipc.keyword", 0, line, wm.active_workspace, wm.focused)
@@ -79,6 +82,7 @@ pub fn handle_request(
             cmd: .None,
             reload_requested: false,
             keyword_line: .Some(line),
+            mutated: true,
         }
     }
     if req.starts_with("dispatch ") {
@@ -87,7 +91,7 @@ pub fn handle_request(
             .Some(action) => {
                 let cmd = wm.dispatch_cmd(action)
                 trace.record("ipc.dispatch", 0, rest, wm.active_workspace, wm.focused)
-                return IpcOutcome { reply: "ok\n", cmd, reload_requested: false, keyword_line: .None }
+                return IpcOutcome { reply: "ok\n", cmd, reload_requested: false, keyword_line: .None, mutated: true }
             }
             .None => {
                 return IpcOutcome {
@@ -95,6 +99,7 @@ pub fn handle_request(
                     cmd: .None,
                     reload_requested: false,
                     keyword_line: .None,
+                    mutated: false,
                 }
             }
         }
@@ -104,6 +109,7 @@ pub fn handle_request(
         cmd: .None,
         reload_requested: false,
         keyword_line: .None,
+        mutated: false,
     }
 }
 
@@ -121,6 +127,7 @@ pub fn parse_dispatch(spec: str) -> Option<bloodline.types.Action> {
     if spec == "togglefloating" { return .Some(.ToggleFloating) }
     if spec == "fullscreen" { return .Some(.ToggleFullscreen) }
     if spec == "pin" { return .Some(.TogglePin) }
+    if spec == "togglebar" { return .Some(.ToggleBar) }
     if spec == "promotemaster" { return .Some(.PromoteMaster) }
     if spec == "growmaster" { return .Some(.GrowMaster) }
     if spec == "shrinkmaster" { return .Some(.ShrinkMaster) }

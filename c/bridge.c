@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input-event-codes.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -101,6 +102,14 @@ struct bloodline_output {
     struct wl_listener destroy;
 };
 
+#define BLOODLINE_MAX_BAR_BUTTONS 6
+
+struct bloodline_bar_button {
+    float color[4];
+    int32_t size;
+    char action[128];
+};
+
 struct bloodline_toplevel {
     struct wl_list link;
     struct bloodline_backend *backend;
@@ -112,12 +121,21 @@ struct bloodline_toplevel {
     struct wlr_scene_rect *border_left;
     struct wlr_scene_rect *border_right;
     struct wlr_scene_rect *focus_tab;
+    struct wlr_scene_rect *bar_bg;
+    struct wlr_scene_rect *bar_accent;
+    struct wlr_scene_rect *bar_btn[BLOODLINE_MAX_BAR_BUTTONS];
     uint64_t id;
     bool mapped;
     bool last_activated;
     bool last_fullscreen;
     int32_t last_w;
     int32_t last_h;
+    int32_t frame_x;
+    int32_t frame_y;
+    int32_t frame_w;
+    int32_t frame_h;
+    int32_t bar_h;
+    bool bar_disabled;
     struct wl_listener map;
     struct wl_listener unmap;
     struct wl_listener commit;
@@ -211,6 +229,10 @@ struct bloodline_backend {
     // Private per-instance Unix domain socket for blctl / bloodline-bar IPC
     int ipc_fd;
     char ipc_path[108];
+    struct wl_event_source *ipc_event_source;
+    struct wl_event_source *sigterm_source;
+    struct wl_event_source *sigint_source;
+    bool ipc_pending;
 
     const char *socket;
     uint64_t next_output_id;
@@ -227,6 +249,19 @@ struct bloodline_backend {
     bool show_focus_tab;
     uint64_t pulse_window_id;
     uint32_t pulse_intensity_255;
+
+    // Live-configurable Hyprbars-style Blood top bar
+    bool bar_enabled;
+    int32_t bar_height;
+    float bar_color_active[4];
+    float bar_color_inactive[4];
+    float bar_color_accent[4];
+    int32_t bar_padding;
+    int32_t bar_button_padding;
+    bool bar_buttons_left;
+    bool bar_precedence_over_border;
+    int32_t bar_button_count;
+    struct bloodline_bar_button bar_buttons[BLOODLINE_MAX_BAR_BUTTONS];
 
     bloodline_event_t ev_queue[BLOODLINE_EVENT_QUEUE_CAP];
     size_t ev_head;
@@ -511,7 +546,9 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 static void handle_new_toplevel_decoration(struct wl_listener *listener, void *data) {
     (void)listener;
     struct wlr_xdg_toplevel_decoration_v1 *deco = data;
-    wlr_xdg_toplevel_decoration_v1_set_mode(deco, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    if (deco->toplevel->base->initialized) {
+        wlr_xdg_toplevel_decoration_v1_set_mode(deco, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    }
 }
 
 static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
@@ -549,7 +586,7 @@ static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
 static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
     (void)data;
     struct bloodline_toplevel *t = wl_container_of(listener, t, commit);
-    if (t->xdg_toplevel->base->initial_commit) {
+    if (t->xdg_toplevel->base->initial_commit && t->xdg_toplevel->base->initialized) {
         wlr_xdg_toplevel_set_size(t->xdg_toplevel, 0, 0);
     }
 }
@@ -622,6 +659,14 @@ static void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
     t->border_left = wlr_scene_rect_create(t->frame_tree, BLOODLINE_BORDER_PX, 1, COLOR_BORDER_INACTIVE);
     t->border_right = wlr_scene_rect_create(t->frame_tree, BLOODLINE_BORDER_PX, 1, COLOR_BORDER_INACTIVE);
     t->focus_tab = wlr_scene_rect_create(t->frame_tree, BLOODLINE_TAB_W, BLOODLINE_TAB_H, COLOR_FOCUS_TAB);
+    t->bar_bg = wlr_scene_rect_create(t->frame_tree, 1, 1, COLOR_BORDER_INACTIVE);
+    t->bar_accent = wlr_scene_rect_create(t->frame_tree, 1, 2, COLOR_FOCUS_TAB);
+    wlr_scene_node_set_enabled(&t->bar_bg->node, false);
+    wlr_scene_node_set_enabled(&t->bar_accent->node, false);
+    for (int i = 0; i < BLOODLINE_MAX_BAR_BUTTONS; i++) {
+        t->bar_btn[i] = wlr_scene_rect_create(t->frame_tree, 12, 12, COLOR_FOCUS_TAB);
+        wlr_scene_node_set_enabled(&t->bar_btn[i]->node, false);
+    }
 
     t->surface_tree = wlr_scene_xdg_surface_create(t->frame_tree, xdg_toplevel->base);
     if (!t->surface_tree) {
@@ -923,6 +968,43 @@ static void server_cursor_button(struct wl_listener *listener, void *data) {
         btn = 2;
     }
 
+    if (btn == 1 && event->state == WL_POINTER_BUTTON_STATE_PRESSED && !mod_held && t && t->bar_h > 0) {
+        int32_t lx = (int32_t)b->cursor->x - t->frame_x;
+        int32_t ly = (int32_t)b->cursor->y - t->frame_y;
+        int32_t bw = b->border_px;
+        int32_t bar_y0 = b->bar_precedence_over_border ? 0 : bw;
+        if (ly >= bar_y0 && ly < bar_y0 + t->bar_h && b->bar_button_count > 0) {
+            int32_t pad = b->bar_padding;
+            int32_t bpad = b->bar_button_padding;
+            int32_t cursor_x = b->bar_buttons_left ? (bw + pad) : (t->frame_w - bw - pad);
+            for (int i = 0; i < b->bar_button_count; i++) {
+                int32_t sz = b->bar_buttons[i].size;
+                int32_t bx = b->bar_buttons_left ? cursor_x : (cursor_x - sz);
+                int32_t by = bar_y0 + (t->bar_h > sz ? (t->bar_h - sz) / 2 : 0);
+                if (lx >= bx && lx < bx + sz && ly >= by && ly < by + sz) {
+                    const char *act = b->bar_buttons[i].action;
+                    if (strcmp(act, "close") == 0) {
+                        wlr_xdg_toplevel_send_close(t->xdg_toplevel);
+                    } else if (strcmp(act, "fullscreen") == 0) {
+                        bloodline_event_t kev = { .kind = EV_KEY_ACTION, .id = t->id, .a = 4, .b = 0 };
+                        push_event(b, kev);
+                    } else if (strcmp(act, "togglefloating") == 0 || strcmp(act, "float") == 0) {
+                        bloodline_event_t kev = { .kind = EV_KEY_ACTION, .id = t->id, .a = 3, .b = 0 };
+                        push_event(b, kev);
+                    } else if (act[0] != '\0') {
+                        bloodline_backend_spawn_cmd((const uint8_t *)act, strlen(act));
+                    }
+                    return;
+                }
+                if (b->bar_buttons_left) {
+                    cursor_x += sz + bpad;
+                } else {
+                    cursor_x -= (sz + bpad);
+                }
+            }
+        }
+    }
+
     if (btn != 0) {
         bloodline_event_t ev = {
             .kind = EV_POINTER_BUTTON,
@@ -1169,13 +1251,36 @@ static void handle_xdg_request_activate(struct wl_listener *listener, void *data
                     &kb->modifiers
                 );
             }
-            wlr_xdg_toplevel_set_activated(t->xdg_toplevel, true);
+            if (t->xdg_toplevel->base->initialized) {
+                wlr_xdg_toplevel_set_activated(t->xdg_toplevel, true);
+            }
             break;
         }
     }
 }
 
 /* ==================== Public C FFI API ==================== */
+
+static int handle_ipc_readable(int fd, uint32_t mask, void *data) {
+    (void)fd;
+    (void)mask;
+    struct bloodline_backend *b = data;
+    if (b) {
+        b->ipc_pending = true;
+    }
+    return 0;
+}
+
+static int handle_signal_quit(int sig, void *data) {
+    (void)sig;
+    struct bloodline_backend *b = data;
+    if (b) {
+        b->should_quit = true;
+        bloodline_event_t ev = { .kind = EV_QUIT_REQUESTED, .id = 0 };
+        push_event(b, ev);
+    }
+    return 0;
+}
 
 bloodline_backend_t *bloodline_backend_create(void) {
     signal(SIGPIPE, SIG_IGN);
@@ -1325,7 +1430,21 @@ bloodline_backend_t *bloodline_backend_create(void) {
     b->ipc_fd = ipc_server_open(b->socket, b->ipc_path, sizeof(b->ipc_path));
     if (b->ipc_fd >= 0) {
         setenv("BLOODLINE_SOCKET", b->ipc_path, true);
+        b->ipc_event_source = wl_event_loop_add_fd(
+            b->event_loop, b->ipc_fd, WL_EVENT_READABLE, handle_ipc_readable, b
+        );
     }
+    b->sigterm_source = wl_event_loop_add_signal(b->event_loop, SIGTERM, handle_signal_quit, b);
+    b->sigint_source = wl_event_loop_add_signal(b->event_loop, SIGINT, handle_signal_quit, b);
+
+    // Default Blood top bar visuals (overridden by bloodline.conf)
+    b->bar_enabled = true;
+    b->bar_height = 24;
+    b->bar_padding = 10;
+    b->bar_button_padding = 6;
+    b->bar_buttons_left = false;
+    b->bar_precedence_over_border = false;
+    b->bar_button_count = 0;
 
     setenv("WAYLAND_DISPLAY", b->socket, true);
     fprintf(stderr, "bloodline: listening on WAYLAND_DISPLAY=%s (mod=%s, ipc=%s)\n",
@@ -1343,10 +1462,13 @@ int32_t bloodline_backend_poll_event(bloodline_backend_t *backend, bloodline_eve
     if (pop_event(backend, out_event)) {
         return 1;
     }
+    if (backend->ipc_pending) {
+        return 0;
+    }
 
     wl_display_flush_clients(backend->display);
     int rc = wl_event_loop_dispatch(backend->event_loop, timeout_ms);
-    if (rc < 0) {
+    if (rc < 0 || backend->should_quit) {
         return -1;
     }
     if (pop_event(backend, out_event)) {
@@ -1392,12 +1514,138 @@ void bloodline_backend_set_pulse(
     backend->pulse_intensity_255 = intensity_255 > 255 ? 255 : intensity_255;
 }
 
-static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int32_t h, bool focused, bool fullscreen) {
+void bloodline_backend_set_bar(
+    bloodline_backend_t *backend,
+    bool enabled,
+    uint32_t height,
+    uint32_t active_rgba,
+    uint32_t inactive_rgba,
+    uint32_t accent_rgba,
+    uint32_t padding,
+    uint32_t button_padding,
+    bool buttons_left,
+    bool precedence_over_border
+) {
+    if (!backend) {
+        return;
+    }
+    backend->bar_enabled = enabled;
+    backend->bar_height = height > 64 ? 64 : (int32_t)height;
+    rgba_u32_to_float(active_rgba, backend->bar_color_active);
+    rgba_u32_to_float(inactive_rgba, backend->bar_color_inactive);
+    rgba_u32_to_float(accent_rgba, backend->bar_color_accent);
+    backend->bar_padding = padding > 64 ? 64 : (int32_t)padding;
+    backend->bar_button_padding = button_padding > 32 ? 32 : (int32_t)button_padding;
+    backend->bar_buttons_left = buttons_left;
+    backend->bar_precedence_over_border = precedence_over_border;
+}
+
+void bloodline_backend_clear_bar_buttons(bloodline_backend_t *backend) {
+    if (!backend) {
+        return;
+    }
+    backend->bar_button_count = 0;
+}
+
+void bloodline_backend_add_bar_button(
+    bloodline_backend_t *backend,
+    uint32_t color_rgba,
+    uint32_t size,
+    const uint8_t *action,
+    size_t action_len
+) {
+    if (!backend || backend->bar_button_count >= BLOODLINE_MAX_BAR_BUTTONS) {
+        return;
+    }
+    struct bloodline_bar_button *btn = &backend->bar_buttons[backend->bar_button_count++];
+    rgba_u32_to_float(color_rgba, btn->color);
+    btn->size = size < 4 ? 4 : (size > 48 ? 48 : (int32_t)size);
+    size_t n = action && action_len > 0 ? action_len : 0;
+    if (n >= sizeof(btn->action)) {
+        n = sizeof(btn->action) - 1;
+    }
+    if (n > 0) {
+        memcpy(btn->action, action, n);
+    }
+    btn->action[n] = '\0';
+}
+
+static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int32_t h, bool focused, bool fullscreen, bool no_bar) {
     if (!win->border_top || !win->border_bottom || !win->border_left || !win->border_right || !win->focus_tab) {
         return;
     }
     struct bloodline_backend *b = win->backend;
     int32_t bw = b ? b->border_px : BLOODLINE_BORDER_PX;
+    bool show_bar = b && b->bar_enabled && b->bar_height > 0 && !fullscreen && !no_bar;
+    int32_t bar_h = show_bar ? b->bar_height : 0;
+    if (bar_h > 0 && h <= 2 * bw + bar_h + 16) {
+        show_bar = false;
+        bar_h = 0;
+    }
+    win->bar_h = bar_h;
+    win->bar_disabled = !show_bar;
+
+    // Update Blood top bar & Hyprbars-style clickable buttons
+    if (win->bar_bg && win->bar_accent) {
+        if (show_bar) {
+            int32_t bar_x = b->bar_precedence_over_border ? 0 : bw;
+            int32_t bar_y = b->bar_precedence_over_border ? 0 : bw;
+            int32_t bar_w = b->bar_precedence_over_border ? w : (w > 2 * bw ? w - 2 * bw : w);
+            if (bar_w < 1) bar_w = 1;
+            const float *bar_col = focused ? b->bar_color_active : b->bar_color_inactive;
+
+            wlr_scene_node_set_enabled(&win->bar_bg->node, true);
+            wlr_scene_rect_set_color(win->bar_bg, bar_col);
+            wlr_scene_node_set_position(&win->bar_bg->node, bar_x, bar_y);
+            wlr_scene_rect_set_size(win->bar_bg, bar_w, bar_h);
+
+            // Subtle 2px bottom accent hairline on focused window bar
+            wlr_scene_node_set_enabled(&win->bar_accent->node, focused);
+            if (focused) {
+                wlr_scene_rect_set_color(win->bar_accent, b->bar_color_accent);
+                wlr_scene_node_set_position(&win->bar_accent->node, bar_x, bar_y + bar_h - 2);
+                wlr_scene_rect_set_size(win->bar_accent, bar_w, 2);
+                wlr_scene_node_raise_to_top(&win->bar_accent->node);
+            }
+
+            int32_t cursor_x = b->bar_buttons_left ? (bar_x + b->bar_padding) : (bar_x + bar_w - b->bar_padding);
+            for (int i = 0; i < BLOODLINE_MAX_BAR_BUTTONS; i++) {
+                if (!win->bar_btn[i]) continue;
+                if (i < b->bar_button_count) {
+                    int32_t sz = b->bar_buttons[i].size;
+                    if (sz > bar_h - 4 && bar_h > 6) sz = bar_h - 4;
+                    int32_t bx = b->bar_buttons_left ? cursor_x : (cursor_x - sz);
+                    int32_t by = bar_y + (bar_h > sz ? (bar_h - sz) / 2 : 0);
+                    float bcol[4];
+                    memcpy(bcol, b->bar_buttons[i].color, sizeof(bcol));
+                    if (!focused) {
+                        bcol[0] *= 0.55f;
+                        bcol[1] *= 0.55f;
+                        bcol[2] *= 0.55f;
+                    }
+                    wlr_scene_node_set_enabled(&win->bar_btn[i]->node, true);
+                    wlr_scene_rect_set_color(win->bar_btn[i], bcol);
+                    wlr_scene_node_set_position(&win->bar_btn[i]->node, bx, by);
+                    wlr_scene_rect_set_size(win->bar_btn[i], sz, sz);
+                    wlr_scene_node_raise_to_top(&win->bar_btn[i]->node);
+                    if (b->bar_buttons_left) {
+                        cursor_x += sz + b->bar_button_padding;
+                    } else {
+                        cursor_x -= (sz + b->bar_button_padding);
+                    }
+                } else {
+                    wlr_scene_node_set_enabled(&win->bar_btn[i]->node, false);
+                }
+            }
+        } else {
+            wlr_scene_node_set_enabled(&win->bar_bg->node, false);
+            wlr_scene_node_set_enabled(&win->bar_accent->node, false);
+            for (int i = 0; i < BLOODLINE_MAX_BAR_BUTTONS; i++) {
+                if (win->bar_btn[i]) wlr_scene_node_set_enabled(&win->bar_btn[i]->node, false);
+            }
+        }
+    }
+
     if (fullscreen || bw <= 0) {
         wlr_scene_node_set_enabled(&win->border_top->node, false);
         wlr_scene_node_set_enabled(&win->border_bottom->node, false);
@@ -1409,7 +1657,7 @@ static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int
             wlr_scene_node_set_position(&win->focus_tab->node, 8, -2);
             wlr_scene_node_raise_to_top(&win->focus_tab->node);
         }
-        wlr_scene_node_set_position(&win->surface_tree->node, 0, 0);
+        wlr_scene_node_set_position(&win->surface_tree->node, 0, bar_h);
         return;
     }
 
@@ -1451,7 +1699,7 @@ static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int
     wlr_scene_node_set_position(&win->focus_tab->node, 8, -2);
     wlr_scene_node_raise_to_top(&win->focus_tab->node);
 
-    wlr_scene_node_set_position(&win->surface_tree->node, bw, bw);
+    wlr_scene_node_set_position(&win->surface_tree->node, bw, bw + bar_h);
 }
 
 int32_t bloodline_backend_apply_placements(
@@ -1495,15 +1743,21 @@ int32_t bloodline_backend_apply_placements(
 
         int32_t w = (int32_t)p->rect.width;
         int32_t h = (int32_t)p->rect.height;
-        update_toplevel_frame(win, w, h, p->focused, is_fs);
+        win->frame_x = p->rect.x;
+        win->frame_y = p->rect.y;
+        win->frame_w = w;
+        win->frame_h = h;
+        update_toplevel_frame(win, w, h, p->focused, is_fs, p->no_bar);
 
         if (is_fs != win->last_fullscreen) {
             wlr_xdg_toplevel_set_fullscreen(win->xdg_toplevel, is_fs);
             win->last_fullscreen = is_fs;
         }
 
-        int32_t cw = is_fs ? w : (w > 2 * BLOODLINE_BORDER_PX ? w - 2 * BLOODLINE_BORDER_PX : w);
-        int32_t ch = is_fs ? h : (h > 2 * BLOODLINE_BORDER_PX ? h - 2 * BLOODLINE_BORDER_PX : h);
+        int32_t bw = backend->border_px;
+        int32_t cw = is_fs ? w : (w > 2 * bw ? w - 2 * bw : w);
+        int32_t ch_base = is_fs ? h : (h > 2 * bw ? h - 2 * bw : h);
+        int32_t ch = ch_base > win->bar_h ? ch_base - win->bar_h : ch_base;
         if (cw != win->last_w || ch != win->last_h) {
             wlr_xdg_toplevel_set_size(win->xdg_toplevel, cw, ch);
             win->last_w = cw;
@@ -1714,6 +1968,18 @@ void bloodline_backend_destroy(bloodline_backend_t *backend) {
     if (!backend) {
         return;
     }
+    if (backend->ipc_event_source) {
+        wl_event_source_remove(backend->ipc_event_source);
+        backend->ipc_event_source = NULL;
+    }
+    if (backend->sigterm_source) {
+        wl_event_source_remove(backend->sigterm_source);
+        backend->sigterm_source = NULL;
+    }
+    if (backend->sigint_source) {
+        wl_event_source_remove(backend->sigint_source);
+        backend->sigint_source = NULL;
+    }
     if (backend->ipc_fd >= 0) {
         close(backend->ipc_fd);
         if (backend->ipc_path[0]) {
@@ -1762,6 +2028,7 @@ int32_t bloodline_ipc_poll_request(
     if (!backend || backend->ipc_fd < 0 || !out_buf || cap == 0 || !out_client_fd) {
         return 0;
     }
+    backend->ipc_pending = false;
     *out_client_fd = -1;
     int cfd = accept4(backend->ipc_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (cfd < 0) {
@@ -1776,9 +2043,9 @@ int32_t bloodline_ipc_poll_request(
         return 0;
     }
 
-    // Nonblocking short bounded read (up to 10ms across retries)
+    // Nonblocking event-driven bounded read (uses poll() instead of sleeping)
     size_t total = 0;
-    for (int attempt = 0; attempt < 10 && total < cap; attempt++) {
+    for (int attempt = 0; attempt < 4 && total < cap; attempt++) {
         ssize_t n = recv(cfd, out_buf + total, cap - total, 0);
         if (n > 0) {
             total += (size_t)n;
@@ -1789,8 +2056,8 @@ int32_t bloodline_ipc_poll_request(
             break;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
             if (total > 0) break;
-            struct timespec ts = { .tv_sec = 0, .tv_nsec = 1000000 };
-            nanosleep(&ts, NULL);
+            struct pollfd pfd = { .fd = cfd, .events = POLLIN };
+            if (poll(&pfd, 1, 5) <= 0) break;
         } else {
             close(cfd);
             return 0;

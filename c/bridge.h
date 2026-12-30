@@ -19,6 +19,7 @@ typedef struct {
     bloodline_rect_t rect;
     uint8_t layer; // 0 = tiled, 1 = floating, 2 = fullscreen
     bool focused;
+    bool no_bar;
 } bloodline_placement_t;
 
 // Mirrors `bloodline.types.CompositorEvent` (@repr(C))
@@ -53,6 +54,26 @@ void bloodline_backend_set_pulse(
     bloodline_backend_t *backend,
     uint64_t window_id,
     uint32_t intensity_255
+);
+void bloodline_backend_set_bar(
+    bloodline_backend_t *backend,
+    bool enabled,
+    uint32_t height,
+    uint32_t active_rgba,
+    uint32_t inactive_rgba,
+    uint32_t accent_rgba,
+    uint32_t padding,
+    uint32_t button_padding,
+    bool buttons_left,
+    bool precedence_over_border
+);
+void bloodline_backend_clear_bar_buttons(bloodline_backend_t *backend);
+void bloodline_backend_add_bar_button(
+    bloodline_backend_t *backend,
+    uint32_t color_rgba,
+    uint32_t size,
+    const uint8_t *action,
+    size_t action_len
 );
 int32_t bloodline_backend_get_window_app_id(
     bloodline_backend_t *backend,

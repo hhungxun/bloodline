@@ -196,6 +196,7 @@ pub fn Animator.apply_to_placements(
             rect: sampled,
             layer: p.layer,
             focused: p.focused,
+            no_bar: p.no_bar,
         })
     }
     out

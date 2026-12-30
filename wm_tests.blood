@@ -347,3 +347,44 @@ test "ipc activewindow and keyword dispatch work cleanly" {
     assert bad.reply.starts_with("error:")
     assert bad.keyword_line is .None
 }
+
+test "blood top bar config is Hyprbars-customizable and disableable" {
+    let raw = "bar_enabled = true\nbar_height = 28\nbar_color = #1a1622\nbar_inactive_color = #0d0c10\nbar_accent_color = #ff4769\nbar_text_align = center\nbar_padding = 12\nbar_button_padding = 8\nbar_buttons_alignment = left\nbar_precedence_over_border = true\nbar_button = #ff4769, 14, x, close\nbar_button = #ffbd2e, 14, +, fullscreen\nrule = app_id:foot|no_bar\n"
+    let parsed = bloodline.config.parse(raw)
+    assert parsed.ok
+    assert parsed.config.bar.enabled
+    assert parsed.config.bar.height == 28
+    assert parsed.config.bar.color == 0x1A1622FF
+    assert parsed.config.bar.text_align == "center"
+    assert parsed.config.bar.buttons_alignment == "left"
+    assert parsed.config.bar.precedence_over_border
+    assert parsed.config.bar.buttons.len() == 2
+    assert parsed.config.bar.buttons[0].action == "close"
+    assert parsed.config.bar.buttons[1].action == "fullscreen"
+
+    let area = bloodline.types.Rect.new(0, 0, 1280, 720)
+    let wm = WmState.new(area)
+    bloodline.config.apply_to_state(parsed.config, mut wm)
+    let _ = wm.add_window("foot", "foot", .Tiled)
+    let _ = wm.add_window("bterm", "bterm", .Tiled)
+    let ps = wm.placements()
+    assert ps.len() == 2
+    // foot matched `no_bar`, bterm keeps bar enabled
+    assert ps[0].no_bar
+    assert !ps[1].no_bar
+
+    // Global togglebar disables bar on all placements
+    let trace = bloodline.trace.TraceLog.new(16)
+    let tog = bloodline.ipc.handle_request("dispatch togglebar", mut wm, mut trace)
+    assert tog.reply == "ok\n"
+    assert !wm.bar_enabled
+    let ps2 = wm.placements()
+    assert ps2[0].no_bar
+    assert ps2[1].no_bar
+
+    // Disable via config key
+    let off = bloodline.config.parse("bar_enabled = false\nbar_buttons = none\n")
+    assert off.ok
+    assert !off.config.bar.enabled
+    assert off.config.bar.buttons.is_empty()
+}

@@ -147,6 +147,7 @@ pub struct Window {
     pub pinned: bool
     pub group_id: u64
     pub group_active: bool
+    pub no_bar: bool = false
 }
 
 /// Declarative Hyprland-style window rule evaluated when a window maps.
@@ -160,6 +161,7 @@ pub struct WindowRule {
     pub float_height: u32 = 0
     pub center: bool = false
     pub pin: bool = false
+    pub no_bar: bool = false
 }
 
 /// Desired placement emitted by the WM core for the Wayland compositor backend.
@@ -169,6 +171,38 @@ pub struct Placement {
     pub rect: Rect
     pub layer: u8
     pub focused: bool
+    pub no_bar: bool
+}
+
+/// Clickable button rendered inside the Blood-native top window bar (Hyprbars-compatible).
+@derive(Eq, Show)
+pub struct BarButton {
+    pub color: u32
+    pub size: u32
+    pub icon: str
+    pub action: str
+    pub fg_color: u32
+}
+
+/// Hyprbars-compatible top bar configuration — fully customizable and cleanly disableable.
+@derive(Eq, Show)
+pub struct BarConfig {
+    pub enabled: bool
+    pub height: u32
+    pub color: u32
+    pub inactive_color: u32
+    pub accent_color: u32
+    pub text_color: u32
+    pub text_inactive_color: u32
+    pub text_size: u32
+    pub text_align: str
+    pub padding: u32
+    pub button_padding: u32
+    pub buttons_alignment: str
+    pub precedence_over_border: bool
+    pub part_of_window: bool
+    pub blur: bool
+    pub buttons: Vec<BarButton>
 }
 
 /// Layout parameters for a workspace.
@@ -194,6 +228,7 @@ pub enum Action {
     ToggleFloating
     ToggleFullscreen
     TogglePin
+    ToggleBar
     PromoteMaster
     GrowMaster
     ShrinkMaster
