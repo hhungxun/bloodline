@@ -1,45 +1,73 @@
-/* bloodline — Obsidian & Crimson Waybar theme */
+/* bloodline — Gothic Obsidian & Crimson Waybar theme */
 * {
   border: none;
   border-radius: 0;
-  font-family: "DejaVu Sans Mono", "JetBrains Mono", monospace;
-  font-size: 12px;
+  font-family: "Liberation Serif", "DejaVu Serif", "Georgia", serif;
+  font-size: 13px;
   min-height: 0;
 }
 
 window#waybar {
-  background-color: #0d0c10;
-  color: #f2eef5;
-  border-bottom: 2px solid #ff4769;
+  background: linear-gradient(180deg, #0b090f 0%, #14101a 78%, #1c121c 100%);
+  color: #f7f4f5;
+  border-top: 1px solid #2e1320;
+  border-bottom: 2px solid #ef164d;
+  box-shadow: inset 0 -1px 0 #ff4769;
 }
 
-#custom-bloodline-logo {
-  background-color: #ff4769;
-  color: #0d0c10;
+#image.bloodline-mark {
+  background: linear-gradient(180deg, #1b1018 0%, #100c14 100%);
+  padding: 0 8px 0 12px;
+  border-right: 1px solid #2c1824;
+}
+
+#custom-bloodline-brand {
+  background: linear-gradient(180deg, #1b1018 0%, #100c14 100%);
+  color: #f7f4f5;
+  font-family: "Liberation Serif", "DejaVu Serif", serif;
   font-weight: 700;
-  padding: 0 10px;
+  font-style: italic;
+  letter-spacing: 2px;
+  font-size: 14px;
+  padding: 0 14px 0 8px;
+  border-right: 1px solid #4a1a2c;
 }
 
 #custom-bloodline-workspaces {
-  color: #f2eef5;
-  padding: 0 10px;
+  color: #bdb6c0;
+  font-family: "Liberation Serif", "DejaVu Serif", serif;
+  font-size: 12.5px;
+  letter-spacing: 1px;
+  padding: 0 12px;
 }
 
 #custom-bloodline-window {
-  color: #ff8292;
-  font-weight: 600;
-  padding: 0 12px;
+  background: rgba(24, 15, 24, 0.72);
+  border-left: 1px solid #3c1826;
+  border-right: 1px solid #3c1826;
+  color: #f7f4f5;
+  font-family: "Liberation Serif", "DejaVu Serif", serif;
+  letter-spacing: 1px;
+  padding: 0 16px;
 }
 
 #cpu,
 #memory,
 #clock {
-  color: #c8c0d0;
-  padding: 0 10px;
-  border-left: 1px solid #26222e;
+  font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: 11.5px;
+  color: #bdb6c0;
+  padding: 0 12px;
+  border-left: 1px solid #291826;
 }
 
 #clock {
-  color: #f2eef5;
+  background: linear-gradient(180deg, #1a1019 0%, #0e0b12 100%);
+  color: #f7f4f5;
+  font-family: "Liberation Serif", "DejaVu Serif", serif;
   font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 1px;
+  padding: 0 14px;
+  border-left: 1px solid #4a1a2c;
 }

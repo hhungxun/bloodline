@@ -1,43 +1,56 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 30,
-  "spacing": 6,
-  "modules-left": ["custom/bloodline-logo", "custom/bloodline-workspaces"],
+  "height": 34,
+  "spacing": 0,
+  "modules-left": [
+    "image#bloodline-mark",
+    "custom/bloodline-brand",
+    "custom/bloodline-workspaces"
+  ],
   "modules-center": ["custom/bloodline-window"],
   "modules-right": ["cpu", "memory", "clock"],
 
-  "custom/bloodline-logo": {
-    "format": " b ",
+  "image#bloodline-mark": {
+    "path": "/usr/local/share/bloodline/waybar/logo.svg",
+    "size": 20,
+    "tooltip": false,
+    "on-click": "bloodline-welcome --non-interactive"
+  },
+
+  "custom/bloodline-brand": {
+    "format": "bloodline",
     "tooltip": false,
     "on-click": "bloodline-welcome --non-interactive"
   },
 
   "custom/bloodline-workspaces": {
-    "exec": "sh -c 'j=$(blctl workspaces --json 2>/dev/null || echo \"{}\"); ws=$(echo \"$j\" | sed -n \"s/.*\\\"active_workspace\\\":\\([0-9]*\\).*/\\1/p\"); w=$(echo \"$j\" | sed -n \"s/.*\\\"total_windows\\\":\\([0-9]*\\).*/\\1/p\"); ws=${ws:-1}; w=${w:-0}; out=\"\"; for i in 1 2 3 4 5 6 7 8 9; do if [ \"$i\" = \"$ws\" ]; then out=\"$out [$i]\"; else out=\"$out $i\"; fi; done; printf \"%s  |  %s win\\n\" \"$out\" \"$w\"'",
+    "exec": "sh -c 'j=$(blctl workspaces --json 2>/dev/null || echo \"{}\"); ws=$(echo \"$j\" | sed -n \"s/.*\\\"active_workspace\\\":\\([0-9]*\\).*/\\1/p\"); w=$(echo \"$j\" | sed -n \"s/.*\\\"total_windows\\\":\\([0-9]*\\).*/\\1/p\"); ws=${ws:-1}; w=${w:-0}; romans=\"I II III IV V VI VII VIII IX\"; i=1; out=\"\"; for r in $romans; do if [ \"$i\" = \"$ws\" ]; then out=\"$out <span foreground=\\\"#ff4769\\\" weight=\\\"bold\\\">◆ $r ◆</span>\"; else out=\"$out <span foreground=\\\"#686270\\\">$r</span>\"; fi; i=$((i+1)); done; printf \"%s  <span foreground=\\\"#484550\\\">│</span>  <span foreground=\\\"#bdb6c0\\\">%s</span>\\n\" \"$out\" \"$w\"'",
     "interval": 1,
     "format": "{}",
+    "escape": false,
     "tooltip": false
   },
 
   "custom/bloodline-window": {
-    "exec": "sh -c 'j=$(blctl activewindow 2>/dev/null || echo \"{}\"); app=$(echo \"$j\" | sed -n \"s/.*\\\"app_id\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); mode=$(echo \"$j\" | sed -n \"s/.*\\\"mode\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); if [ -n \"$app\" ]; then printf \"%s [%s]\\n\" \"$app\" \"$mode\"; else printf \"bloodline\\n\"; fi'",
+    "exec": "sh -c 'j=$(blctl activewindow 2>/dev/null || echo \"{}\"); app=$(echo \"$j\" | sed -n \"s/.*\\\"app_id\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); mode=$(echo \"$j\" | sed -n \"s/.*\\\"mode\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); if [ -n \"$app\" ]; then printf \"<span foreground=\\\"#ef164d\\\">⟪</span>  <span foreground=\\\"#f7f4f5\\\" weight=\\\"bold\\\">%s</span> <span foreground=\\\"#8a8294\\\">· %s</span>  <span foreground=\\\"#ef164d\\\">⟫</span>\\n\" \"$app\" \"$mode\"; else printf \"<span foreground=\\\"#ef164d\\\">⟪</span>  <span foreground=\\\"#bdb6c0\\\">bloodline</span>  <span foreground=\\\"#ef164d\\\">⟫</span>\\n\"; fi'",
     "interval": 1,
     "format": "{}",
+    "escape": false,
     "tooltip": false
   },
 
   "cpu": {
-    "format": "CPU {usage}%",
+    "format": "<span foreground='#ef164d'>◆</span> CPU {usage}%",
     "interval": 2
   },
 
   "memory": {
-    "format": "MEM {percentage}%",
+    "format": "<span foreground='#ef164d'>◆</span> MEM {percentage}%",
     "interval": 2
   },
 
   "clock": {
-    "format": "{:%a %b %d  %H:%M}"
+    "format": "<span foreground='#ff4769'>✦</span> {:%a %d %b · %H:%M}"
   }
 }
