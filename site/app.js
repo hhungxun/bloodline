@@ -5,28 +5,100 @@ const all = selector => [...document.querySelectorAll(selector)];
 const onClick = (selector, callback) => all(selector).forEach(el => el.addEventListener('click', () => callback(el)));
 const press = (selector, chosen) => all(selector).forEach(el => el.setAttribute('aria-pressed', el === chosen));
 
-const menu = $('#menu');
-function setMenu(open) {
-  menu.setAttribute('aria-expanded', open);
-  $('#navigation').classList.toggle('open', open);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const notice = $('#notice');
+let noticeTimer;
+function announce(message) {
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 2300);
 }
-onClick('#menu', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
-document.addEventListener('click', event => {
-  if (!menu.contains(event.target)) setMenu(false);
+
+// A continuous scroll with an index that also works without scripting.
+const links = all('.index a');
+const plates = links.map(link => $(link.hash));
+function markPlate() {
+  const end = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  const current = end ? plates.at(-1) : plates.findLast(plate => plate.getBoundingClientRect().top <= innerHeight * .4);
+  links.forEach((link, index) => {
+    if (plates[index] === current) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+}
+window.addEventListener('scroll', markPlate, { passive: true });
+window.addEventListener('resize', markPlate);
+markPlate();
+
+const grid = $('#grid-toggle');
+onClick('#grid-toggle', () => {
+  const overlay = $('.blueprint');
+  overlay.hidden = !overlay.hidden;
+  grid.setAttribute('aria-pressed', !overlay.hidden);
 });
 
-const sections = all('main section');
-const navLinks = all('nav a');
-function markSection() {
-  const active = sections.filter(section => section.getBoundingClientRect().top <= innerHeight * .35).pop();
-  const hash = '#' + (active || sections[0]).id;
-  for (const link of navLinks) {
-    if (link.hash === hash) link.setAttribute('aria-current', 'location');
-    else link.removeAttribute('aria-current');
-  }
+// I · The plate and its four references.
+const beat = $('#beat');
+const reticle = $('.reticle');
+const legend = $('#legend');
+const follow = $('#follow');
+const prompt = legend.textContent;
+const notes = [
+  ['Pure Blood · Window policy and layouts', 'Core', '#ecosystem'],
+  ['140 ms · A single flash on focus', 'Try Pulse', '#playground'],
+  ['Super+I · Decision trace preview', 'Inspect', '#playground'],
+  ['Live reload · Save to apply changes', 'Atlas', '#config']
+];
+const pins = all('.pin');
+const leaders = all('.leaders g');
+function heartbeat() {
+  if (reduced.matches) return;
+  const art = $('.engraving');
+  const wave = $('.wave');
+  for (const el of [art, wave]) el.getAnimations().forEach(animation => animation.cancel());
+  art.animate([
+    { transform: 'scale(1)' }, { transform: 'scale(1.045)', offset: .2 },
+    { transform: 'scale(.995)', offset: .46 }, { transform: 'scale(1.018)', offset: .6 },
+    { transform: 'scale(1)' }
+  ], { duration: 600, easing: 'ease-out' });
+  wave.animate([{ transform: 'scale(.33)', opacity: .9 }, { transform: 'scale(1)', opacity: 0 }],
+    { duration: 750, easing: 'ease-out' });
 }
-window.addEventListener('scroll', markSection, { passive: true });
-markSection();
+let selected = -1;
+function annotate(index) {
+  selected = index;
+  press('.pin', pins[index]);
+  leaders.forEach((leader, i) => leader.classList.toggle('selected', i === index));
+  const note = notes[index];
+  legend.textContent = note ? note[0] : prompt;
+  follow.hidden = !note;
+  if (note) {
+    follow.textContent = note[1] + ' →';
+    follow.href = note[2];
+  }
+  heartbeat();
+}
+pins.forEach((pin, i) => {
+  pin.addEventListener('click', () => annotate(selected === i ? -1 : i));
+  leaders[i].querySelector('rect').addEventListener('click', () => pin.click());
+});
+beat.addEventListener('click', () => annotate(1));
+beat.addEventListener('pointermove', event => {
+  if (reduced.matches || event.pointerType === 'touch') return;
+  const bounds = beat.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) / bounds.width - .5;
+  const y = (event.clientY - bounds.top) / bounds.height - .5;
+  reticle.style.transform = `translate(${x * 22}px,${y * 22}px) rotate(${x * 36}deg)`;
+});
+beat.addEventListener('pointerleave', () => { reticle.style.transform = ''; });
+follow.addEventListener('click', () => {
+  if (selected === 2) {
+    focusWindow(pip);
+    inspect(true);
+  } else if (selected === 1) {
+    inspect(false);
+    focusWindow(front);
+  }
+});
 
 // Compute placements in logical pixels like layout.blood, including the remainder
 // on the first children. The pinned client stays outside the tiling tree.
@@ -65,228 +137,188 @@ function arrange() {
 new ResizeObserver(arrange).observe(tiles);
 arrange();
 
+const inspector = $('#trace');
+const toggle = $('#inspect-toggle');
+const layoutNames = () => $('[data-layout][aria-pressed=true]').textContent;
+function updateDecision() {
+  const floating = focused === pip;
+  $('#subject').textContent = focused.querySelector('.title, .video-label').textContent;
+  $('#decision').textContent = floating ? 'Title matched rule 03 · float and pin' :
+    'No floating rule matched · apply ' + layoutNames();
+  $('#mode').textContent = floating ? 'Floating' : 'Tiled';
+  $('#pinned').textContent = floating ? 'Yes' : 'No';
+}
+function pulse(element) {
+  element.classList.remove('pulsing');
+  void element.offsetWidth;
+  element.classList.add('pulsing');
+}
+function focusWindow(client) {
+  focused = client;
+  if (client !== pip) front = client;
+  press('.window', client);
+  arrange();
+  pulse(client);
+  updateDecision();
+}
+function inspect(show) {
+  inspector.hidden = !show;
+  toggle.setAttribute('aria-expanded', show);
+  if (show) updateDecision();
+}
 onClick('[data-layout]', button => {
   tiles.dataset.mode = button.dataset.layout;
   press('[data-layout]', button);
   arrange();
-  $('#announce').textContent = button.textContent + ' layout';
+  updateDecision();
+});
+onClick('.window', focusWindow);
+onClick('#cycle', () => {
+  focusWindow(windows[(windows.indexOf(focused) + 1) % windows.length]);
+  announce('Focused ' + $('#subject').textContent);
+});
+toggle.addEventListener('click', () => inspect(inspector.hidden));
+onClick('#dismiss', () => {
+  inspect(false);
+  toggle.focus({ preventScroll: true });
 });
 
-function focusWindow(client) {
-  focused = client;
-  if (client !== pip) {
-    front = client;
-    if (!inspector.hidden) inspect(false);
-  }
-  press('.window', client);
-  arrange();
-  for (const item of windows) item.classList.remove('pulsing');
-  // Restart the one-shot highlight, including repeated clicks on the same client.
-  void client.offsetWidth;
-  client.classList.add('pulsing');
-  $('#announce').textContent = client.getAttribute('aria-label');
+// III · Generate the preview and the copyable config from the same values.
+const presets = {
+  crimson: { width: 2, active: '#ff4769', inactive: '#686270', tab: '#ff8292', showTab: true, duration: 160, pulse: 140 },
+  moon: { width: 4, active: '#ef164d', inactive: '#714048', tab: '#ffba65', showTab: true, duration: 220, pulse: 180 },
+  zero: { width: 0, active: '#ff4769', inactive: '#686270', tab: '#ff8292', showTab: false, duration: 120, pulse: 100 },
+  fast: { width: 1, active: '#ff8292', inactive: '#484550', tab: '#ff4769', showTab: true, duration: 80, pulse: 80 }
+};
+const atlas = $('.atlas');
+const samples = all('.sample');
+function applyPreset(button) {
+  const p = presets[button.dataset.preset];
+  press('[data-preset]', button);
+  for (const [name, value] of Object.entries({
+    bw: p.width + 'px', active: p.active, inactive: p.inactive, tab: p.tab,
+    duration: p.duration + 'ms', pulse: p.pulse + 'ms'
+  })) atlas.style.setProperty('--' + name, value);
+  atlas.classList.toggle('no-tab', !p.showTab);
+  $('#preset-code').textContent = [
+    'border_width = ' + p.width,
+    'border_active_color = ' + p.active,
+    'border_inactive_color = ' + p.inactive,
+    'border_pulse_color = ' + p.tab,
+    'focus_tab = ' + p.showTab,
+    'animations_enabled = true',
+    'animation_duration_ms = ' + p.duration,
+    'pulse_duration_ms = ' + p.pulse
+  ].join('\n');
+  $('.timing').textContent = p.duration + ' ms / ' + p.pulse + ' ms pulse';
+  pulse($('.sample[aria-pressed=true]'));
 }
-onClick('.window', focusWindow);
-onClick('#cycle', () => focusWindow(windows[(windows.indexOf(focused) + 1) % windows.length]));
+onClick('[data-preset]', applyPreset);
+applyPreset($('[data-preset]'));
 
-const inspector = $('#trace');
-const toggle = $('#inspect-toggle');
-function inspect(show) {
-  toggle.setAttribute('aria-pressed', show);
-  inspector.hidden = !show;
-  if (show) {
-    focusWindow(pip);
-    $('#announce').textContent = 'Picture-in-Picture. Matched title rule 03. Mode tiled to floating. 480 by 270. Pinned.';
+function resetSamples() {
+  for (const sample of samples) {
+    sample.style.left = '';
+    sample.style.top = '';
   }
 }
-onClick('#inspect-toggle', () => inspect(inspector.hidden));
-onClick('#dismiss', () => { inspect(false); toggle.focus({ preventScroll: true }); });
-
-const milestones = [
-  ['v0.1', 'Working compositor', 'Boot nested, headless or on a TTY. Tile and float real Wayland windows, switch workspaces and move focus between clients.'],
-  ['v0.2', 'Window policy', 'Split four windows, adjust a branch, group tabs and restore a scratchpad. Keep every client reachable when a display disconnects.'],
-  ['v0.3', 'Desktop protocols', 'Run native and X11 apps together. Test clipboard sharing, mixed-scale displays, screen capture, session lock and resume.'],
-  ['v0.4', 'Visual engine', 'Trace a focus change from the cut corner to the rule that caused it. Verify the overview, palette and inspector with motion disabled.'],
-  ['v0.5', 'Configuration, IPC and replay', 'Reload settings without losing the previous configuration on error. Export a redacted trace and replay decisions offline without affecting live windows.'],
-  ['v0.8', 'Release hardening', 'Check focus and placement invariants, reproduce failures in CI and test a packaged login session on a clean Fedora system.'],
-  ['v1.0.0', 'Stable release', 'Publish the compatibility contract and release evidence for a full workday across two displays, including sharing, locking, resuming and replay.']
-];
-for (const [index, [version, title, description]] of milestones.entries()) {
-  const item = document.createElement('details');
-  item.dataset.status = index === 0 ? 'current' : 'planned';
-  item.open = index === 0;
-  item.innerHTML = '<summary><code>' + version + '</code>' + title +
-    '<span class="eyebrow">' + (index === 0 ? 'Baseline' : 'Target') + '</span></summary><p>' + description + '</p>';
-  $('#milestones').append(item);
+function moveSample(sample, left, top) {
+  sample.style.left = Math.max(0, Math.min(atlas.clientWidth - sample.offsetWidth, left)) + 'px';
+  sample.style.top = Math.max(6, Math.min(atlas.clientHeight - sample.offsetHeight, top)) + 'px';
 }
-onClick('[data-filter]', button => {
-  press('[data-filter]', button);
-  for (const item of all('#milestones details')) {
-    item.hidden = button.dataset.filter !== 'all' && item.dataset.status !== button.dataset.filter;
+onClick('#reset', resetSamples);
+new ResizeObserver(resetSamples).observe(atlas);
+for (const sample of samples) {
+  let drag;
+  function activate() {
+    press('.sample', sample);
+    pulse(sample);
+  }
+  sample.addEventListener('click', event => {
+    if (!event.detail) activate();
+  });
+  sample.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    activate();
+    drag = { x: event.clientX - sample.offsetLeft, y: event.clientY - sample.offsetTop };
+    sample.setPointerCapture(event.pointerId);
+    sample.classList.add('dragging');
+  });
+  sample.addEventListener('pointermove', event => {
+    if (drag && sample.hasPointerCapture(event.pointerId)) {
+      moveSample(sample, event.clientX - drag.x, event.clientY - drag.y);
+    }
+  });
+  sample.addEventListener('lostpointercapture', () => {
+    drag = null;
+    sample.classList.remove('dragging');
+  });
+  sample.addEventListener('keydown', event => {
+    const delta = { ArrowUp: [0,-16], ArrowDown: [0,16], ArrowLeft: [-16,0], ArrowRight: [16,0] }[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    activate();
+    moveSample(sample, sample.offsetLeft + delta[0], sample.offsetTop + delta[1]);
+  });
+}
+
+// V · Installation and reference
+onClick('[data-copy]', async button => {
+  const source = document.getElementById(button.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    announce(button.dataset.copy === 'command' ? 'Installer copied' : 'Config copied');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    announce('Text selected. Use your device’s Copy command.');
   }
 });
 
 const bindings = [
-  ['Open terminal (bterm)', 'Mod + Return'], ['App launcher', 'Mod + P'],
-  ['Cycle layout', 'Mod + D'], ['Directional focus / swap', 'Mod + Arrows / Shift'],
-  ['Close window', 'Mod + Q'], ['Cycle focus', 'Mod + J / K / Tab'],
-  ['Toggle floating', 'Mod + Space'], ['Toggle fullscreen', 'Mod + F'],
-  ['Special scratchpad', 'Mod + S'], ['Tabbed window group', 'Mod + G / N'],
-  ['Resize submap', 'Mod + R'], ['Switch / move workspace', 'Mod + 1–9 / Shift'],
-  ['Reload config', 'Mod + Shift + C'], ['First-run tutorial', 'Mod + /'],
-  ['Move / resize', 'Mod + LMB / RMB drag'], ['Quit bloodline', 'Mod + Esc']
+  ['Open terminal (bterm)', 'Mod+Return'], ['App launcher', 'Mod+P'],
+  ['Cycle layout', 'Mod+D'], ['Directional focus', 'Mod+Arrows'], ['Swap windows', 'Mod+Shift+Arrows'],
+  ['Close window', 'Mod+Q'], ['Cycle focus', 'Mod+J / K / Tab'],
+  ['Toggle floating', 'Mod+Space'], ['Toggle fullscreen', 'Mod+F'],
+  ['Special scratchpad', 'Mod+S'], ['Tabbed window group', 'Mod+G / N'],
+  ['Resize submap', 'Mod+R'], ['Switch / move workspace', 'Mod+1–9 / Shift'],
+  ['Reload config', 'Mod+Shift+C'], ['First-run tutorial', 'Mod+/'],
+  ['Move / resize', 'Mod+LMB / RMB drag'], ['Quit bloodline', 'Mod+Esc']
 ];
 for (const [action, binding] of bindings) {
   $('#bindings').insertAdjacentHTML('beforeend', '<dt>' + action + '</dt><dd><kbd>' + binding + '</kbd></dd>');
 }
 
-const drawer = $('dialog');
-function showPage(page) {
-  $('#install').hidden = page !== 'install';
-  $('#keys').hidden = page !== 'keys';
-  press('.drawer-head [data-page]', $('.drawer-head [data-page="' + page + '"]'));
-  if (!drawer.open) drawer.showModal();
-  $('.drawer-head [aria-pressed=true]').focus();
-  drawer.scrollTop = 0;
-}
-onClick('[data-open]', button => showPage(button.dataset.open));
-onClick('[data-page]', button => showPage(button.dataset.page));
-onClick('#close-drawer', () => drawer.close());
-drawer.addEventListener('click', event => {
-  if (event.target === drawer) drawer.close();
+const dialog = $('dialog');
+onClick('.keys', () => dialog.showModal());
+onClick('#close-keys', () => dialog.close());
+dialog.addEventListener('click', event => {
+  const box = dialog.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) dialog.close();
 });
-
-let copyReset;
-onClick('#copy-command', async button => {
-  const label = button.querySelector('span');
-  const commands = $('#commands');
-  try {
-    await navigator.clipboard.writeText(commands.textContent);
-    label.textContent = 'Copied';
-  } catch {
-    // Some browsers restrict async clipboard access on file:// pages.
-    const range = document.createRange();
-    range.selectNodeContents(commands);
-    const selection = getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch { /* Leave the commands selected. */ }
-    if (copied) {
-      selection.removeAllRanges();
-      label.textContent = 'Copied';
-    } else label.textContent = 'Selected — copy manually';
-  }
-  clearTimeout(copyReset);
-  copyReset = setTimeout(() => { label.textContent = 'Copy'; }, 2400);
-});
-
 document.addEventListener('keydown', event => {
-  if (drawer.open || event.repeat) return;
-  if (event.key === 'Escape') {
-    if (menu.getAttribute('aria-expanded') === 'true') {
-      setMenu(false);
-      menu.focus();
-    } else if (!inspector.hidden) {
-      inspect(false);
-      toggle.focus({ preventScroll: true });
+  if (event.repeat || event.defaultPrevented || dialog.open || event.altKey || event.ctrlKey ||
+      event.target.matches('input, textarea, select, [contenteditable]')) return;
+  if (event.metaKey) {
+    if (event.key.toLowerCase() === 'i' && $('#playground').getBoundingClientRect().top < innerHeight &&
+        $('#playground').getBoundingClientRect().bottom > 0) {
+      event.preventDefault();
+      inspect(inspector.hidden);
     }
+    return;
   }
-  if (event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'i') {
+  if (event.key.toLowerCase() === 'g') grid.click();
+  if (event.key === '/') {
     event.preventDefault();
-    inspect(inspector.hidden);
-    if (!inspector.hidden) $('.desktop').scrollIntoView({ block: 'center' });
+    dialog.showModal();
   }
-});
-
-// Hero heart plate interactive Pulse beat + subtle parallax
-const heartPlate = $('#heart-plate');
-if (heartPlate) {
-  const triggerBeat = () => {
-    heartPlate.classList.remove('beating');
-    void heartPlate.offsetWidth;
-    heartPlate.classList.add('beating');
-  };
-  heartPlate.addEventListener('click', triggerBeat);
-  heartPlate.addEventListener('mousemove', e => {
-    const r = heartPlate.getBoundingClientRect();
-    const dx = ((e.clientX - r.left) / r.width - 0.5) * 14;
-    const dy = ((e.clientY - r.top) / r.height - 0.5) * 14;
-    const eng = heartPlate.querySelector('.engraving');
-    const orb = heartPlate.querySelector('.orbit');
-    if (eng) eng.style.transform = `translate(${dx * 0.6}px, ${dy * 0.6}px)`;
-    if (orb) orb.style.transform = `translate(${-dx * 0.4}px, ${-dy * 0.4}px)`;
-  });
-  heartPlate.addEventListener('mouseleave', () => {
-    const eng = heartPlate.querySelector('.engraving');
-    const orb = heartPlate.querySelector('.orbit');
-    if (eng) eng.style.transform = '';
-    if (orb) orb.style.transform = '';
-  });
-}
-
-// Left vertical rail scroll telemetry
-const railCoords = $('#rail-coords');
-if (railCoords) {
-  const updateProgress = () => {
-    const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-    const pct = Math.min(100, Math.round((scrollY / max) * 100));
-    railCoords.textContent = String(pct).padStart(2, '0') + '%';
-  };
-  window.addEventListener('scroll', updateProgress, { passive: true });
-  updateProgress();
-}
-
-// Hero one-line install copy
-const heroCopy = $('#hero-copy');
-if (heroCopy) {
-  heroCopy.addEventListener('click', async () => {
-    const code = heroCopy.querySelector('code');
-    const label = heroCopy.querySelector('em');
-    try {
-      await navigator.clipboard.writeText(code.textContent.trim());
-      label.textContent = 'Copied ✓';
-      setTimeout(() => { label.textContent = 'Copy'; }, 1800);
-    } catch {
-      label.textContent = 'Select';
-    }
-  });
-}
-
-// Live Config Atlas presets
-const atlasPresets = {
-  crimson: {
-    bw: '2px', active: '#ff4769', inactive: '#686270', tab: '#ff8292', showTab: true, dur: '160', pulse: '140',
-    code: 'layout = dwindle\nouter_gap = 8\ninner_gap = 8\n\nborder_width = 2\nborder_active_color = #ff4769\nborder_inactive_color = #686270\nborder_pulse_color = #ff8292\nfocus_tab = true\n\nanimations_enabled = true\nanimation_duration_ms = 160\npulse_duration_ms = 140'
-  },
-  bloodmoon: {
-    bw: '3px', active: '#ef164d', inactive: '#3a2430', tab: '#ffba65', showTab: true, dur: '220', pulse: '180',
-    code: 'layout = dwindle\nouter_gap = 12\ninner_gap = 12\n\nborder_width = 3\nborder_active_color = #ef164d\nborder_inactive_color = #3a2430\nborder_pulse_color = #ffba65\nfocus_tab = true\n\nanimations_enabled = true\nanimation_duration_ms = 220\npulse_duration_ms = 180'
-  },
-  minimal: {
-    bw: '0px', active: 'transparent', inactive: 'transparent', tab: '#ff4769', showTab: true, dur: '120', pulse: '100',
-    code: 'layout = master\nouter_gap = 4\ninner_gap = 4\n\nborder_width = 0\nfocus_tab = true\n\nanimations_enabled = true\nanimation_duration_ms = 120\npulse_duration_ms = 100'
-  },
-  snappy: {
-    bw: '2px', active: '#ff8292', inactive: '#484550', tab: '#ff4769', showTab: true, dur: '80', pulse: '80',
-    code: 'layout = columns\nouter_gap = 8\ninner_gap = 8\n\nborder_width = 2\nborder_active_color = #ff8292\nborder_inactive_color = #484550\nborder_pulse_color = #ff4769\nfocus_tab = true\n\nanimations_enabled = true\nanimation_duration_ms = 80\npulse_duration_ms = 80'
-  }
-};
-onClick('[data-preset]', button => {
-  const p = atlasPresets[button.dataset.preset];
-  if (!p) return;
-  press('[data-preset]', button);
-  const codeEl = $('#preset-code');
-  const specA = $('#spec-a');
-  const specB = $('#spec-b');
-  const specTab = $('#spec-tab');
-  const statusEl = $('#preset-status');
-  if (codeEl) codeEl.textContent = p.code;
-  if (specA) { specA.style.borderWidth = p.bw; specA.style.borderColor = p.active; }
-  if (specB) { specB.style.borderWidth = p.bw; specB.style.borderColor = p.inactive; }
-  if (specTab) { specTab.style.display = p.showTab ? 'block' : 'none'; specTab.style.background = p.tab; }
-  if (statusEl) {
-    statusEl.textContent = `saved · ${p.dur}ms`;
-    setTimeout(() => { statusEl.textContent = 'auto-reloaded'; }, 1400);
+  if (event.key === 'Escape') {
+    if (!inspector.hidden) inspect(false);
+    else if (selected !== -1) annotate(-1);
+    else if (!$('.blueprint').hidden) grid.click();
   }
 });

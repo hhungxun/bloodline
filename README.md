@@ -23,7 +23,7 @@
 ## Why bloodline?
 
 * **Deterministic, memory-safe core:** All window policy, layouts, workspaces, window rules, groups, submaps, animations, and decision traces live in pure Blood ([wm.blood](wm.blood), [layout.blood](layout.blood), [rules.blood](rules.blood), [anim.blood](anim.blood), [trace.blood](trace.blood)) — no GC pauses, no C memory corruption in WM state, and verified with both unit tests and `pkg/verify` property proofs ([verify_tests.blood](verify_tests.blood)).
-* **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` ABI guarded by compile-time `_Static_assert` checks.
+* **Thin `wlroots-0.20` bridge:** Hardware, Wayland protocols (`xdg-shell`, `wlr-layer-shell-v1` with exclusive zones for Waybar/Fuzzel/Mako/Swaybg, `cursor-shape-v1`, `xdg-decoration`, `xdg-output`, `xdg-activation`, `primary-selection`, `fractional-scale`, `viewporter`, `gamma-control`, `relative-pointer`, `tearing-control`, `idle-inhibit`/`notify`), live crimson Pulse border blending, and scene-graph rendering stay isolated behind an effect-tracked `extern service` ([ffi.blood](ffi.blood), [c/bridge.c](c/bridge.c)) using a flat `@repr(C)` ABI guarded by compile-time `_Static_assert` checks.
 * **Obsidian & Crimson identity:** Built around a single recognizable gesture — a 45°-cut focus tab, a 140 ms one-shot crimson **Pulse** on keyboard focus, and inspectable, replayable window decisions. See [BRAND.md](BRAND.md).
 
 ## Blood Ecosystem Integration (Don't Reinvent the Wheel)

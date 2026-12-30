@@ -26,6 +26,11 @@ pub extern service WaylandBackend {
         tab_rgba: u32,
         show_focus_tab: bool,
     ) = "bloodline_backend_set_visuals"
+    fn set_pulse(
+        backend: BackendHandle,
+        window_id: u64,
+        intensity_255: u32,
+    ) = "bloodline_backend_set_pulse"
     fn get_window_app_id(
         backend: BackendHandle,
         window_id: u64,

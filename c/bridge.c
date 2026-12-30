@@ -27,22 +27,29 @@
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_cursor_shape_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
+#include <wlr/types/wlr_gamma_control_v1.h>
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_idle_notify_v1.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_pointer.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
+#include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_tearing_control_v1.h>
+#include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_activation_v1.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
+#include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 #include <xkbcommon/xkbcommon.h>
@@ -136,6 +143,17 @@ struct bloodline_keyboard {
     struct wl_listener destroy;
 };
 
+struct bloodline_layer_surface {
+    struct wl_list link;
+    struct bloodline_backend *backend;
+    struct wlr_layer_surface_v1 *layer_surface;
+    struct wlr_scene_layer_surface_v1 *scene_layer;
+    struct wl_listener map;
+    struct wl_listener unmap;
+    struct wl_listener commit;
+    struct wl_listener destroy;
+};
+
 struct bloodline_backend {
     struct wl_display *display;
     struct wl_event_loop *event_loop;
@@ -145,18 +163,28 @@ struct bloodline_backend {
     struct wlr_scene *scene;
     struct wlr_scene_output_layout *scene_layout;
 
-    // Ordered z-layers matching bloodline.types.ZLayer
+    // Ordered z-layers matching Wayland layer-shell + bloodline.types.ZLayer
     struct wlr_scene_tree *layer_background;
+    struct wlr_scene_tree *layer_bottom;
     struct wlr_scene_tree *layer_tiled;
     struct wlr_scene_tree *layer_floating;
+    struct wlr_scene_tree *layer_top;
     struct wlr_scene_tree *layer_fullscreen;
+    struct wlr_scene_tree *layer_overlay;
 
     struct wlr_xdg_shell *xdg_shell;
     struct wl_listener new_xdg_toplevel;
     struct wl_listener new_xdg_popup;
     struct wl_list toplevels;
 
-    // Verified desktop protocols
+    // Wayland desktop protocols (layer-shell, cursor-shape, xdg-activation, xdg-decoration)
+    struct wlr_layer_shell_v1 *layer_shell;
+    struct wl_listener new_layer_surface;
+    struct wl_list layer_surfaces;
+    struct wlr_cursor_shape_manager_v1 *cursor_shape_mgr;
+    struct wl_listener request_set_shape;
+    struct wlr_xdg_activation_v1 *xdg_activation;
+    struct wl_listener request_activate;
     struct wlr_xdg_decoration_manager_v1 *xdg_decoration_mgr;
     struct wl_listener new_toplevel_decoration;
     struct wlr_idle_notifier_v1 *idle_notifier;
@@ -191,12 +219,14 @@ struct bloodline_backend {
     uint32_t mod_mask;
     bool should_quit;
 
-    // Live-configurable border & focus-tab visuals
+    // Live-configurable border, focus-tab & active Pulse visuals
     int32_t border_px;
     float color_active[4];
     float color_inactive[4];
     float color_tab[4];
     bool show_focus_tab;
+    uint64_t pulse_window_id;
+    uint32_t pulse_intensity_255;
 
     bloodline_event_t ev_queue[BLOODLINE_EVENT_QUEUE_CAP];
     size_t ev_head;
@@ -958,6 +988,193 @@ static void seat_request_set_selection(struct wl_listener *listener, void *data)
     wlr_seat_set_selection(b->seat, event->source, event->serial);
 }
 
+static struct wlr_scene_tree *layer_tree_for(struct bloodline_backend *b, enum zwlr_layer_shell_v1_layer layer) {
+    switch (layer) {
+        case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND: return b->layer_background;
+        case ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM:     return b->layer_bottom;
+        case ZWLR_LAYER_SHELL_V1_LAYER_TOP:        return b->layer_top;
+        case ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:    return b->layer_overlay;
+        default:                                   return b->layer_top;
+    }
+}
+
+static void arrange_layer_surfaces_for_output(struct bloodline_backend *b, struct wlr_output *wlr_out) {
+    if (!b || !wlr_out) {
+        return;
+    }
+    struct wlr_box full_area = {0};
+    wlr_output_layout_get_box(b->output_layout, wlr_out, &full_area);
+    if (full_area.width <= 0 || full_area.height <= 0) {
+        return;
+    }
+    struct wlr_box usable_area = full_area;
+
+    // First pass: exclusive-zone layer surfaces (Waybar, docks, panels)
+    struct bloodline_layer_surface *ls;
+    wl_list_for_each(ls, &b->layer_surfaces, link) {
+        if (ls->layer_surface->output == wlr_out && ls->layer_surface->current.exclusive_zone > 0) {
+            wlr_scene_layer_surface_v1_configure(ls->scene_layer, &full_area, &usable_area);
+        }
+    }
+    // Second pass: non-exclusive overlays (Fuzzel, Rofi, Mako, Swaybg)
+    wl_list_for_each(ls, &b->layer_surfaces, link) {
+        if (ls->layer_surface->output == wlr_out && ls->layer_surface->current.exclusive_zone <= 0) {
+            wlr_scene_layer_surface_v1_configure(ls->scene_layer, &full_area, &usable_area);
+        }
+    }
+
+    // Notify Blood core of updated usable area so tiled windows never overlap bars
+    struct bloodline_output *out;
+    wl_list_for_each(out, &b->outputs, link) {
+        if (out->wlr_output == wlr_out) {
+            bloodline_event_t ev = {
+                .kind = EV_OUTPUT_ADDED,
+                .id = out->id,
+                .a = usable_area.x,
+                .b = usable_area.y,
+                .c = usable_area.width > 0 ? usable_area.width : 1,
+                .d = usable_area.height > 0 ? usable_area.height : 1,
+            };
+            push_event(b, ev);
+            break;
+        }
+    }
+}
+
+static void layer_surface_map(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_layer_surface *ls = wl_container_of(listener, ls, map);
+    arrange_layer_surfaces_for_output(ls->backend, ls->layer_surface->output);
+    if (ls->layer_surface->current.keyboard_interactive != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE) {
+        struct wlr_keyboard *kb = wlr_seat_get_keyboard(ls->backend->seat);
+        if (kb) {
+            wlr_seat_keyboard_notify_enter(
+                ls->backend->seat,
+                ls->layer_surface->surface,
+                kb->keycodes,
+                kb->num_keycodes,
+                &kb->modifiers
+            );
+        }
+    }
+}
+
+static void layer_surface_unmap(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_layer_surface *ls = wl_container_of(listener, ls, unmap);
+    arrange_layer_surfaces_for_output(ls->backend, ls->layer_surface->output);
+}
+
+static void layer_surface_commit(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_layer_surface *ls = wl_container_of(listener, ls, commit);
+    if (!ls->layer_surface->initialized) {
+        return;
+    }
+    if (ls->layer_surface->current.committed & WLR_LAYER_SURFACE_V1_STATE_LAYER) {
+        struct wlr_scene_tree *dst = layer_tree_for(ls->backend, ls->layer_surface->current.layer);
+        wlr_scene_node_reparent(&ls->scene_layer->tree->node, dst);
+    }
+    if (ls->layer_surface->initial_commit || ls->layer_surface->current.committed != 0) {
+        arrange_layer_surfaces_for_output(ls->backend, ls->layer_surface->output);
+    }
+}
+
+static void layer_surface_destroy(struct wl_listener *listener, void *data) {
+    (void)data;
+    struct bloodline_layer_surface *ls = wl_container_of(listener, ls, destroy);
+    struct wlr_output *out = ls->layer_surface->output;
+    struct bloodline_backend *b = ls->backend;
+    wl_list_remove(&ls->map.link);
+    wl_list_remove(&ls->unmap.link);
+    wl_list_remove(&ls->commit.link);
+    wl_list_remove(&ls->destroy.link);
+    wl_list_remove(&ls->link);
+    free(ls);
+    arrange_layer_surfaces_for_output(b, out);
+}
+
+static void server_new_layer_surface(struct wl_listener *listener, void *data) {
+    struct bloodline_backend *b = wl_container_of(listener, b, new_layer_surface);
+    struct wlr_layer_surface_v1 *layer_surface = data;
+
+    if (!layer_surface->output) {
+        struct bloodline_output *first;
+        wl_list_for_each(first, &b->outputs, link) {
+            layer_surface->output = first->wlr_output;
+            break;
+        }
+        if (!layer_surface->output) {
+            wlr_layer_surface_v1_destroy(layer_surface);
+            return;
+        }
+    }
+
+    struct bloodline_layer_surface *ls = calloc(1, sizeof(*ls));
+    if (!ls) {
+        wlr_layer_surface_v1_destroy(layer_surface);
+        return;
+    }
+    ls->backend = b;
+    ls->layer_surface = layer_surface;
+    struct wlr_scene_tree *parent = layer_tree_for(b, layer_surface->pending.layer);
+    ls->scene_layer = wlr_scene_layer_surface_v1_create(parent, layer_surface);
+    if (!ls->scene_layer) {
+        free(ls);
+        wlr_layer_surface_v1_destroy(layer_surface);
+        return;
+    }
+
+    ls->map.notify = layer_surface_map;
+    wl_signal_add(&layer_surface->surface->events.map, &ls->map);
+    ls->unmap.notify = layer_surface_unmap;
+    wl_signal_add(&layer_surface->surface->events.unmap, &ls->unmap);
+    ls->commit.notify = layer_surface_commit;
+    wl_signal_add(&layer_surface->surface->events.commit, &ls->commit);
+    ls->destroy.notify = layer_surface_destroy;
+    wl_signal_add(&layer_surface->events.destroy, &ls->destroy);
+
+    wl_list_insert(&b->layer_surfaces, &ls->link);
+    arrange_layer_surfaces_for_output(b, layer_surface->output);
+}
+
+static void handle_cursor_request_set_shape(struct wl_listener *listener, void *data) {
+    struct bloodline_backend *b = wl_container_of(listener, b, request_set_shape);
+    struct wlr_cursor_shape_manager_v1_request_set_shape_event *event = data;
+    struct wlr_seat_client *focused = b->seat->pointer_state.focused_client;
+    if (focused == event->seat_client) {
+        const char *name = wlr_cursor_shape_v1_name(event->shape);
+        if (name) {
+            wlr_cursor_set_xcursor(b->cursor, b->cursor_mgr, name);
+        }
+    }
+}
+
+static void handle_xdg_request_activate(struct wl_listener *listener, void *data) {
+    struct bloodline_backend *b = wl_container_of(listener, b, request_activate);
+    struct wlr_xdg_activation_v1_request_activate_event *event = data;
+    if (!event->surface) {
+        return;
+    }
+    struct bloodline_toplevel *t;
+    wl_list_for_each(t, &b->toplevels, link) {
+        if (t->mapped && t->xdg_toplevel->base->surface == event->surface) {
+            struct wlr_keyboard *kb = wlr_seat_get_keyboard(b->seat);
+            if (kb) {
+                wlr_seat_keyboard_notify_enter(
+                    b->seat,
+                    t->xdg_toplevel->base->surface,
+                    kb->keycodes,
+                    kb->num_keycodes,
+                    &kb->modifiers
+                );
+            }
+            wlr_xdg_toplevel_set_activated(t->xdg_toplevel, true);
+            break;
+        }
+    }
+}
+
 /* ==================== Public C FFI API ==================== */
 
 bloodline_backend_t *bloodline_backend_create(void) {
@@ -1020,13 +1237,16 @@ bloodline_backend_t *bloodline_backend_create(void) {
         return NULL;
     }
 
-    // Core Wayland & verified safe desktop protocols
+    // Core Wayland & desktop protocols
     wlr_compositor_create(b->display, 5, b->renderer);
     wlr_subcompositor_create(b->display);
     wlr_data_device_manager_create(b->display);
     wlr_primary_selection_v1_device_manager_create(b->display);
+    wlr_viewporter_create(b->display);
     wlr_fractional_scale_manager_v1_create(b->display, 1);
     wlr_tearing_control_manager_v1_create(b->display, 1);
+    wlr_gamma_control_manager_v1_create(b->display);
+    wlr_relative_pointer_manager_v1_create(b->display);
     wlr_idle_inhibit_v1_create(b->display);
     b->idle_notifier = wlr_idle_notifier_v1_create(b->display);
 
@@ -1034,7 +1254,12 @@ bloodline_backend_t *bloodline_backend_create(void) {
     b->new_toplevel_decoration.notify = handle_new_toplevel_decoration;
     wl_signal_add(&b->xdg_decoration_mgr->events.new_toplevel_decoration, &b->new_toplevel_decoration);
 
+    b->xdg_activation = wlr_xdg_activation_v1_create(b->display);
+    b->request_activate.notify = handle_xdg_request_activate;
+    wl_signal_add(&b->xdg_activation->events.request_activate, &b->request_activate);
+
     b->output_layout = wlr_output_layout_create(b->display);
+    wlr_xdg_output_manager_v1_create(b->display, b->output_layout);
     b->output_layout_change.notify = handle_output_layout_change;
     wl_signal_add(&b->output_layout->events.change, &b->output_layout_change);
 
@@ -1045,9 +1270,17 @@ bloodline_backend_t *bloodline_backend_create(void) {
     b->scene = wlr_scene_create();
     b->scene_layout = wlr_scene_attach_output_layout(b->scene, b->output_layout);
     b->layer_background = wlr_scene_tree_create(&b->scene->tree);
+    b->layer_bottom = wlr_scene_tree_create(&b->scene->tree);
     b->layer_tiled = wlr_scene_tree_create(&b->scene->tree);
     b->layer_floating = wlr_scene_tree_create(&b->scene->tree);
+    b->layer_top = wlr_scene_tree_create(&b->scene->tree);
     b->layer_fullscreen = wlr_scene_tree_create(&b->scene->tree);
+    b->layer_overlay = wlr_scene_tree_create(&b->scene->tree);
+
+    wl_list_init(&b->layer_surfaces);
+    b->layer_shell = wlr_layer_shell_v1_create(b->display, 4);
+    b->new_layer_surface.notify = server_new_layer_surface;
+    wl_signal_add(&b->layer_shell->events.new_surface, &b->new_layer_surface);
 
     wl_list_init(&b->toplevels);
     b->xdg_shell = wlr_xdg_shell_create(b->display, 3);
@@ -1059,6 +1292,9 @@ bloodline_backend_t *bloodline_backend_create(void) {
     b->cursor = wlr_cursor_create();
     wlr_cursor_attach_output_layout(b->cursor, b->output_layout);
     b->cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
+    b->cursor_shape_mgr = wlr_cursor_shape_manager_v1_create(b->display, 1);
+    b->request_set_shape.notify = handle_cursor_request_set_shape;
+    wl_signal_add(&b->cursor_shape_mgr->events.request_set_shape, &b->request_set_shape);
 
     b->cursor_motion.notify = server_cursor_motion;
     wl_signal_add(&b->cursor->events.motion, &b->cursor_motion);
@@ -1144,6 +1380,18 @@ void bloodline_backend_set_visuals(
     backend->show_focus_tab = show_focus_tab;
 }
 
+void bloodline_backend_set_pulse(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint32_t intensity_255
+) {
+    if (!backend) {
+        return;
+    }
+    backend->pulse_window_id = window_id;
+    backend->pulse_intensity_255 = intensity_255 > 255 ? 255 : intensity_255;
+}
+
 static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int32_t h, bool focused, bool fullscreen) {
     if (!win->border_top || !win->border_bottom || !win->border_left || !win->border_right || !win->focus_tab) {
         return;
@@ -1165,7 +1413,16 @@ static void update_toplevel_frame(struct bloodline_toplevel *win, int32_t w, int
         return;
     }
 
-    const float *col = focused ? b->color_active : b->color_inactive;
+    float active_col[4];
+    if (focused && b->pulse_window_id == win->id && b->pulse_intensity_255 > 0) {
+        float k = (float)b->pulse_intensity_255 / 255.0f;
+        for (int i = 0; i < 4; i++) {
+            active_col[i] = b->color_active[i] + (b->color_tab[i] - b->color_active[i]) * k;
+        }
+    } else {
+        memcpy(active_col, b->color_active, sizeof(active_col));
+    }
+    const float *col = focused ? active_col : b->color_inactive;
 
     wlr_scene_node_set_enabled(&win->border_top->node, true);
     wlr_scene_node_set_enabled(&win->border_bottom->node, true);
@@ -1457,6 +1714,9 @@ void bloodline_backend_destroy(bloodline_backend_t *backend) {
     if (backend->output_layout_change.link.prev) wl_list_remove(&backend->output_layout_change.link);
     if (backend->new_xdg_toplevel.link.prev) wl_list_remove(&backend->new_xdg_toplevel.link);
     if (backend->new_xdg_popup.link.prev) wl_list_remove(&backend->new_xdg_popup.link);
+    if (backend->new_layer_surface.link.prev) wl_list_remove(&backend->new_layer_surface.link);
+    if (backend->request_set_shape.link.prev) wl_list_remove(&backend->request_set_shape.link);
+    if (backend->request_activate.link.prev) wl_list_remove(&backend->request_activate.link);
     if (backend->new_toplevel_decoration.link.prev) wl_list_remove(&backend->new_toplevel_decoration.link);
     if (backend->request_cursor.link.prev) wl_list_remove(&backend->request_cursor.link);
     if (backend->request_set_selection.link.prev) wl_list_remove(&backend->request_set_selection.link);

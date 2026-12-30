@@ -314,3 +314,36 @@ test "resize submap resizes active window and resets on Escape" {
     })
     assert wm.active_submap == ""
 }
+
+test "config parses border colors, width, focus_tab, and animation durations" {
+    let raw = "border_width = 4\nborder_active_color = #ef164d\nborder_inactive_color = #3a2430\nborder_pulse_color = #ffba65\nfocus_tab = false\nanimations_enabled = true\nanimation_duration_ms = 220\npulse_duration_ms = 180\n"
+    let parsed = bloodline.config.parse(raw)
+    assert parsed.ok
+    assert parsed.config.border_width == 4
+    assert parsed.config.border_active_color == 0xEF164DFF
+    assert parsed.config.border_inactive_color == 0x3A2430FF
+    assert parsed.config.border_pulse_color == 0xFFBA65FF
+    assert !parsed.config.focus_tab
+    assert parsed.config.animations_enabled
+    assert parsed.config.animation_duration_ms == 220
+    assert parsed.config.pulse_duration_ms == 180
+}
+
+test "ipc activewindow and keyword dispatch work cleanly" {
+    let area = bloodline.types.Rect.new(0, 0, 1280, 720)
+    let wm = WmState.new(area)
+    let trace = bloodline.trace.TraceLog.new(16)
+    let _ = wm.add_window("bterm", "bterm", .Tiled)
+
+    let act = bloodline.ipc.handle_request("activewindow", mut wm, mut trace)
+    assert act.reply.contains("\"app_id\":\"bterm\"")
+    assert act.reply.contains("\"mode\":\"tiled\"")
+
+    let kw = bloodline.ipc.handle_request("keyword border_width 4", mut wm, mut trace)
+    assert kw.reply.starts_with("ok:")
+    assert kw.keyword_line == .Some("border_width = 4")
+
+    let bad = bloodline.ipc.handle_request("keyword border_width 999", mut wm, mut trace)
+    assert bad.reply.starts_with("error:")
+    assert bad.keyword_line is .None
+}

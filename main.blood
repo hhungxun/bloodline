@@ -103,6 +103,53 @@ priv fn load_config_into(
     }
 }
 
+priv fn sync_pulse_to_backend(
+    backend: bloodline.ffi.BackendHandle,
+    animator: bloodline.anim.Animator,
+    focused: Option<u64>,
+    now_ms: u64,
+) needs { bloodline.ffi.WaylandBackend } {
+    match focused {
+        .Some(fid) => {
+            let p = animator.focus_pulse_progress(fid, now_ms)
+            let intensity: u32 = if p > 0.0 && p < 1.0 {
+                ((1.0 - p) * 255.0).to_u32()
+            } else {
+                0
+            }
+            bloodline.ffi.WaylandBackend.set_pulse(backend, fid, intensity)
+        }
+        .None => {
+            bloodline.ffi.WaylandBackend.set_pulse(backend, 0, 0)
+        }
+    }
+}
+
+priv fn apply_keyword_override(
+    backend: bloodline.ffi.BackendHandle,
+    mut wm: bloodline.wm.WmState,
+    mut animator: bloodline.anim.Animator,
+    base_cfg_text: str,
+    line: str,
+) needs { bloodline.ffi.WaylandBackend } {
+    let combined = "${base_cfg_text}\n${line}\n"
+    let parsed = bloodline.config.parse(combined)
+    if parsed.ok {
+        animator.reduced_motion = parsed.config.reduced_motion || !parsed.config.animations_enabled
+        animator.duration_ms = parsed.config.animation_duration_ms
+        animator.pulse_duration_ms = parsed.config.pulse_duration_ms
+        bloodline.ffi.WaylandBackend.set_visuals(
+            backend,
+            parsed.config.border_width,
+            parsed.config.border_active_color,
+            parsed.config.border_inactive_color,
+            parsed.config.border_pulse_color,
+            parsed.config.focus_tab,
+        )
+        bloodline.config.apply_to_state(parsed.config, mut wm)
+    }
+}
+
 priv fn maybe_launch_first_run_tutorial() needs { bloodline.ffi.WaylandBackend, std.sys.Fs, std.sys.Env } {
     if std.sys.Env.var("WLR_BACKENDS") is .Some(b) {
         if b == "headless" {
@@ -189,9 +236,9 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 prev_focused = wm.focused
                 if wm.focused is .Some(fid) {
                     animator.trigger_focus_pulse(fid, step_ms)
-                    let _ = animator.focus_pulse_progress(fid, step_ms)
                 }
             }
+            sync_pulse_to_backend(backend, animator, wm.focused, step_ms)
             let animated = animator.apply_to_placements(wm.placements(), step_ms)
             let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
             match cmd {
@@ -219,6 +266,7 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                 .None => {}
             }
         } else if animator.has_active(now_ms) {
+            sync_pulse_to_backend(backend, animator, wm.focused, now_ms)
             let animated = animator.apply_to_placements(wm.placements(), now_ms)
             let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
         }
@@ -234,7 +282,11 @@ priv fn run_compositor() needs { bloodline.ffi.WaylandBackend, std.sys.Stdio, st
                     last_cfg_text = t
                 }
             }
+            if outcome.keyword_line is .Some(kw_line) {
+                apply_keyword_override(backend, mut wm, mut animator, last_cfg_text, kw_line)
+            }
             let ipc_ms = std.perf.now_ns() / 1_000_000
+            sync_pulse_to_backend(backend, animator, wm.focused, ipc_ms)
             let animated = animator.apply_to_placements(wm.placements(), ipc_ms)
             let _ = bloodline.ffi.WaylandBackend.apply_placements(backend, animated.view_of())
             let _ = bloodline.ffi.WaylandBackend.ipc_reply(client_fd, outcome.reply)

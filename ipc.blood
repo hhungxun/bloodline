@@ -6,6 +6,7 @@ pub struct IpcOutcome {
     pub reply: str
     pub cmd: bloodline.types.WmCommand
     pub reload_requested: bool
+    pub keyword_line: Option<str>
 }
 
 /// Handle a single line command from `blctl` or `bloodline-bar`.
@@ -16,34 +17,69 @@ pub fn handle_request(
 ) -> IpcOutcome {
     let req = raw.trim()
     if req == "ping" {
-        return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: "pong\n", cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "reload" {
-        return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true }
+        return IpcOutcome { reply: "ok: reload queued\n", cmd: .None, reload_requested: true, keyword_line: .None }
+    }
+    if req == "activewindow" || req == "activewindow --json" {
+        return IpcOutcome { reply: format_active_window_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "windows" {
-        return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: format_windows_text(wm), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "windows --json" {
-        return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: format_windows_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "monitors" || req == "monitors --json" {
-        return IpcOutcome { reply: format_monitors_json(wm), cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: format_monitors_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "workspaces" || req == "workspaces --json" {
-        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: format_workspaces_json(wm), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "trace" {
-        return IpcOutcome { reply: trace.format_inspector(16), cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: trace.format_inspector(16), cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "trace clear" {
         trace.clear()
-        return IpcOutcome { reply: "ok: trace cleared\n", cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: "ok: trace cleared\n", cmd: .None, reload_requested: false, keyword_line: .None }
     }
     if req == "trace --json" {
         let j = trace.to_json()
         j.push("\n")
-        return IpcOutcome { reply: j, cmd: .None, reload_requested: false }
+        return IpcOutcome { reply: j, cmd: .None, reload_requested: false, keyword_line: .None }
+    }
+    if req.starts_with("keyword ") {
+        let rest = req[8..req.len()].trim()
+        let sp_opt: Option<u64> = try { .Some(rest.find(" ")?) } catch { std.NotFound { .. } => .None }
+        let .Some(sp) = sp_opt else {
+            return IpcOutcome {
+                reply: "error: usage: keyword <key> <value>\n",
+                cmd: .None,
+                reload_requested: false,
+                keyword_line: .None,
+            }
+        }
+        let k = rest[0..sp].trim()
+        let v = rest[(sp + 1)..rest.len()].trim()
+        let line = "${k} = ${v}"
+        let parsed = bloodline.config.parse(line)
+        if !parsed.ok {
+            let msg = if parsed.errors.is_empty() { "invalid keyword" } else { parsed.errors[0].clone() }
+            return IpcOutcome {
+                reply: "error: ${msg}\n",
+                cmd: .None,
+                reload_requested: false,
+                keyword_line: .None,
+            }
+        }
+        trace.record("ipc.keyword", 0, line, wm.active_workspace, wm.focused)
+        return IpcOutcome {
+            reply: "ok: ${line}\n",
+            cmd: .None,
+            reload_requested: false,
+            keyword_line: .Some(line),
+        }
     }
     if req.starts_with("dispatch ") {
         let rest = req[9..req.len()].trim()
@@ -51,13 +87,14 @@ pub fn handle_request(
             .Some(action) => {
                 let cmd = wm.dispatch_cmd(action)
                 trace.record("ipc.dispatch", 0, rest, wm.active_workspace, wm.focused)
-                return IpcOutcome { reply: "ok\n", cmd, reload_requested: false }
+                return IpcOutcome { reply: "ok\n", cmd, reload_requested: false, keyword_line: .None }
             }
             .None => {
                 return IpcOutcome {
                     reply: "error: unknown dispatch action '${rest}'\n",
                     cmd: .None,
                     reload_requested: false,
+                    keyword_line: .None,
                 }
             }
         }
@@ -66,6 +103,7 @@ pub fn handle_request(
         reply: "error: unknown command '${req}'\n",
         cmd: .None,
         reload_requested: false,
+        keyword_line: .None,
     }
 }
 
@@ -185,4 +223,24 @@ priv fn format_monitors_json(wm: bloodline.wm.WmState) -> str {
 priv fn format_workspaces_json(wm: bloodline.wm.WmState) -> str {
     let sub_esc = json_escape(wm.active_submap)
     "{\"active_workspace\":${wm.active_workspace},\"submap\":\"${sub_esc}\",\"total_windows\":${wm.windows.len()}}\n"
+}
+
+priv fn format_active_window_json(wm: bloodline.wm.WmState) -> str {
+    let .Some(fid) = wm.focused else {
+        return "{}\n"
+    }
+    for w in wm.windows {
+        if w.id == fid {
+            let app_esc = json_escape(w.app_id)
+            let title_esc = json_escape(w.title)
+            let pin = if w.pinned { "true" } else { "false" }
+            let mode = match w.mode {
+                .Tiled => "tiled"
+                .Floating => "floating"
+                .Fullscreen => "fullscreen"
+            }
+            return "{\"id\":${w.id},\"app_id\":\"${app_esc}\",\"title\":\"${title_esc}\",\"workspace\":${w.workspace},\"mode\":\"${mode}\",\"pinned\":${pin},\"group_id\":${w.group_id}}\n"
+        }
+    }
+    "{}\n"
 }

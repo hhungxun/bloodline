@@ -49,6 +49,11 @@ void bloodline_backend_set_visuals(
     uint32_t tab_rgba,
     bool show_focus_tab
 );
+void bloodline_backend_set_pulse(
+    bloodline_backend_t *backend,
+    uint64_t window_id,
+    uint32_t intensity_255
+);
 int32_t bloodline_backend_get_window_app_id(
     bloodline_backend_t *backend,
     uint64_t window_id,
